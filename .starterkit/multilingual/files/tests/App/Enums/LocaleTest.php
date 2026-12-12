@@ -23,3 +23,17 @@ test('a language written in a non-Latin script reports it', function (Locale $lo
 
     expect($locale->script())->toBe($non_latin[$locale->value] ?? 'Latn');
 })->with(Locale::cases());
+
+test('every case has a label led by a flag and the name of the language', function (Locale $locale): void {
+    expect($locale->getLabel())->toMatch('/^\p{Regional_Indicator}{2} \S/u');
+})->with(Locale::cases());
+
+test('the label writes the language in the language itself', function (): void {
+    $labels = ['it' => '🇮🇹 Italiano', 'en' => '🇬🇧 English', 'ja' => '🇯🇵 日本語', 'de' => '🇩🇪 Deutsch'];
+
+    foreach (Locale::cases() as $locale) {
+        if (isset($labels[$locale->value])) {
+            expect($locale->getLabel())->toBe($labels[$locale->value]);
+        }
+    }
+})->skip(fn (): bool => ! \extension_loaded('intl'), 'The intl extension is not loaded.');
