@@ -3,6 +3,15 @@ name: TIA baseline
 # Records the Pest Test Impact Analysis dependency graph on the default branch and publishes it as the
 # `pest-tia-baseline` artifact. Pull requests (tests.yml, PEST_TIA_BASELINED) download it and re-run only
 # the tests affected by their changes. The file name must stay `tia-baseline.yml`: Pest looks it up by name.
+#
+# Pest downloads the latest successful run of this workflow, whatever its commit, and discards it (fresh
+# graph, full suite) when composer.lock, package-lock.json, phpunit.xml or the Vite config differ from the
+# PR. So every push to main that is not docs-only records a new one, lock file changes included.
+# A burst of merges never cancels the run in progress, which still yields a usable baseline: the merges
+# that land meanwhile wait as one single queued run, for the newest commit (GitHub keeps one pending run per
+# concurrency group and cancels the older pending ones before they start).
+#
+# This is the only workflow that saves the Composer, npm and Playwright caches the test jobs restore.
 
 on:
   push:
@@ -31,7 +40,7 @@ on:
 
 concurrency:
   group: tia-baseline-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -88,10 +97,12 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: npm
 
-      - name: Cache Composer packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # This workflow (main) is the only one that saves these caches: every branch can restore an entry of
+      # main, while an entry saved on a PR ref serves that PR alone. The save steps follow the suite.
+      - name: Restore Composer cache
+        id: composer_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-php8.5-${{ hashFiles('composer.lock') }}
@@ -100,12 +111,20 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Restore npm cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
       - name: Install npm dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Cache Playwright browser
+      - name: Restore Playwright browser
         id: playwright_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -132,6 +151,28 @@ jobs:
           # a lingering one holds this step's stdout pipe open until the job times out.
           pkill -f "playwright run-server" || true
           exit $status
+
+      # An entry is never overwritten: save only when the exact key was missing
+      - name: Save Composer cache
+        if: ${{ !cancelled() && steps.composer_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ steps.composer_cache.outputs.cache-primary-key }}
+
+      - name: Save npm cache
+        if: ${{ !cancelled() && steps.npm_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+
+      - name: Save Playwright browser
+        if: ${{ !cancelled() && steps.playwright_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
 
       - name: Locate TIA storage
         id: tia
