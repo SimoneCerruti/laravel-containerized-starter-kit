@@ -16,7 +16,7 @@ The code is built in CI and rolled out to the shared VPS (Traefik + Docker Compo
 | 8 | GitHub secrets | the table below | *How to get each secret* |
 | 9 | DNS | point `APP_HOST` of each environment to the server | — |
 | 10 | `.env` of each environment | `APP_ENV=production`, `APP_DEBUG=false`, `LOG_LEVEL`, `MAIL_*`, DB credentials; one `KEY=value` per line | *`DOTENV_*`* |
-| 11 | Branches | create `staging` and `production`, set `staging` as the default branch (there is no `main`); protect both and require the `pr-checks.yml` checks (incl. `compose-policy`); enable auto-merge | *GitHub setup* |
+| 11 | Branches | create `staging` and `production`, set `staging` as the default branch (there is no `main`); protect both and require the `PR checks` check (it includes the compose policy); enable auto-merge | *GitHub setup* |
 | 12 | First start | `docker compose exec app php artisan users:create` on the server | *First start* |
 | 13 | Uptime | monitor `https://<APP_HOST>/up` from outside (e.g. [cron-job.org](https://cron-job.org/en/)) | *Monitoring* |
 
@@ -37,7 +37,7 @@ Everything is a repository secret (no variables), so nothing shows in the UI or 
 | `RELEASE_APP_ID`, `RELEASE_APP_PRIVATE_KEY` | GitHub App: App ID and generated `.pem` |
 | `DOTENV_STAGING`, `DOTENV_PRODUCTION` | The `.env` of each environment |
 | `GATEWAY_REPOSITORY` | Optional: only if the gateway repository is not `SimoneCerruti/laravel-deploy-gateway` |
-| `GATEWAY_REPO_TOKEN` | Optional: read access to the gateway repository, only if it is private (without it `compose-policy` cannot clone it) |
+| `GATEWAY_REPO_TOKEN` | Optional: read access to the gateway repository, only if it is private (without it the compose policy cannot clone it) |
 
 ### Registering the app: what to know
 
@@ -50,14 +50,14 @@ Everything is a repository secret (no variables), so nothing shows in the UI or 
 
 ### Rules for `deploy/compose.yml`
 
-The gateway enforces them; the `compose-policy` check of pull requests tells you before the deploy does.
+The gateway enforces them; the compose policy step of the PR checks tells you before the deploy does.
 
 - Every `image:` pinned by digest (`name:tag@sha256:…`), its repository in `ALLOWED_IMAGE_REPOS`; the app image carries no `traefik.*` or `com.docker.compose.*` labels.
 - Every service: `mem_limit`, `cpus`, `pids_limit` within the ceilings, `security_opt: [no-new-privileges:true]`, `cap_drop` with `NET_RAW`, `restart: unless-stopped`; no `ulimits`. Budget of the app within `MAX_APP_*`.
 - Every router: `rule` (``Host(`host`)``, backticks, optional `&&` + `Path`, `PathPrefix`, `Header`, `Method`, …; no `||`, `!`, parentheses), `entrypoints` and its own `service` (`traefik.http.routers.${COMPOSE_PROJECT_NAME}.service=${COMPOSE_PROJECT_NAME}`); no `buffering` or `retry` middlewares.
 - The proxy network is `traefik-${COMPOSE_PROJECT_NAME}` and `traefik.docker.network` points to it.
 - No `include`, `extends` or YAML tags (`!!binary`, `!reset`, `!override`).
-- A new `${VAR:?}` needs a dummy value in the `compose-policy` job of `pr-checks.yml`.
+- A new `${VAR:?}` needs a dummy value in the *Compose policy* step of `pr-checks.yml`.
 
 ### Servers already in use, and upgrades
 

@@ -18,8 +18,8 @@ on:
       - ".github/PULL_REQUEST_TEMPLATE.md"
       - ".github/workflows/container-scan.yml"
       - ".github/workflows/dependency-audit.yml"
-      - ".github/workflows/format.yml"
       - ".github/workflows/mutation.yml"
+      - ".github/workflows/pr-checks.yml"
       - ".github/workflows/secret-scan.yml"
       - ".github/workflows/style-audit.yml"
   workflow_dispatch:

@@ -1,0 +1,149 @@
+name: PR checks
+
+# The short checks of a pull request, in one job: GitHub bills every job rounded up to the whole minute,
+# so one job per check costs a minute each for a few seconds of work. Each step keeps its own path gate and
+# failure behaviour, and runs even when an earlier check failed (`!cancelled()`), so one red check hides no other.
+# Modules add their own steps at the end of the job (the deploy module adds the changelog and compose policy).
+#
+# - Secret scan (gitleaks): every PR, blocking. The weekly secret-scan.yml scans the full history.
+# - Dependency audit: composer/npm lock files changed, warn only (dependency-audit.yml also runs weekly).
+# - Format (Pint): PHP files or pint.json changed, PRs from this repository only. It pushes a `style:` commit
+#   with GITHUB_TOKEN, which does not trigger other workflows: re-run them manually if needed.
+#
+# PR runs restore the Composer cache saved by tia-baseline.yml and never save caches of their own.
+# This workflow always runs on GitHub-hosted runners: it is short, and the checks must not depend on your computer.
+
+on:
+  pull_request:
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # the Format step pushes its fixes to the PR branch
+  pull-requests: read # gitleaks-action lists PR commits via the GitHub API
+
+jobs:
+  checks:
+    name: PR checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # A step's own `env` is not visible to its `if:`, and `secrets` is not available there either
+    env:
+      WEBHOOK_URL_SET: ${{ secrets.SECURITY_ALERT_WEBHOOK_URL != '' }}
+
+    steps:
+      # Full history: gitleaks scans the PR commit range and the changelog check reads the base CHANGELOG.md
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # HEAD is the merge commit of the PR into its base: its first parent is the base it was merged into
+      - name: Changed paths
+        id: changes
+        run: |
+          php=false dependencies=false
+          while IFS= read -r file; do
+            case "$file" in
+              *.php|pint.json|.github/workflows/pr-checks.yml) php=true ;;
+            esac
+            case "$file" in
+              composer.json|composer.lock|package.json|package-lock.json|.github/workflows/pr-checks.yml) dependencies=true ;;
+            esac
+          done < <(git diff --name-only HEAD^1 HEAD)
+          {
+            echo "php=$php"
+            echo "dependencies=$dependencies"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Secret scan (gitleaks)
+        if: ${{ !cancelled() }}
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # gitleaks-action needs a free GITLEAKS_LICENSE secret for repos owned by a GitHub organization
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+      # Warn only: a newly disclosed advisory is a signal to triage, not a broken build.
+      # --locked reads composer.lock directly, so no `composer install` is needed beforehand.
+      - name: Dependency audit (composer)
+        id: composer_audit
+        if: ${{ !cancelled() && steps.changes.outputs.dependencies == 'true' }}
+        continue-on-error: true
+        run: composer audit --locked
+
+      - name: Dependency audit (npm)
+        id: npm_audit
+        if: ${{ !cancelled() && steps.changes.outputs.dependencies == 'true' }}
+        continue-on-error: true
+        run: npm audit
+
+      # Only fires if a repo admin has configured SECURITY_ALERT_WEBHOOK_URL (WEBHOOK_URL_SET); no-op otherwise.
+      - name: Dependency audit (notify security-alert webhook)
+        if: |
+          !cancelled() &&
+          (steps.composer_audit.outcome == 'failure' || steps.npm_audit.outcome == 'failure') &&
+          env.WEBHOOK_URL_SET == 'true'
+        run: |
+          curl --fail --silent --show-error \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d "{\"repository\":\"${{ github.repository }}\",\"run_url\":\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\",\"composer_audit\":\"${{ steps.composer_audit.outcome }}\",\"npm_audit\":\"${{ steps.npm_audit.outcome }}\"}" \
+            "${{ secrets.SECURITY_ALERT_WEBHOOK_URL }}"
+
+      - name: Dependency audit (summary)
+        if: ${{ !cancelled() && (steps.composer_audit.outcome == 'failure' || steps.npm_audit.outcome == 'failure') }}
+        run: |
+          echo "### :warning: Dependency advisory found (non-blocking)" >> "$GITHUB_STEP_SUMMARY"
+          echo "composer audit: ${{ steps.composer_audit.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "npm audit: ${{ steps.npm_audit.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup PHP
+        id: setup_php
+        if: ${{ !cancelled() && steps.changes.outputs.php == 'true' }}
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.5"
+          tools: composer:v2
+          coverage: none
+
+      - name: Restore Composer cache
+        if: ${{ !cancelled() && steps.setup_php.outcome == 'success' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-php8.5-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php8.5-
+
+      - name: Install Composer dependencies
+        id: composer
+        if: ${{ !cancelled() && steps.setup_php.outcome == 'success' }}
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+
+      # Pint runs on the PR head, not on the merge commit, so its fixes can be pushed to the PR branch.
+      # Skipped for PRs from forks, where the workflow token cannot push to the head branch.
+      - name: Format (Pint)
+        if: |
+          !cancelled() && steps.composer.outcome == 'success' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git checkout --quiet -B "$HEAD_REF" "$HEAD_SHA"
+          ./vendor/bin/pint --parallel
+
+          if git diff --quiet; then
+            echo "Nothing to fix."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "style: apply Pint formatting"
+          git push origin "HEAD:refs/heads/$HEAD_REF"
+
+      # @kit:pr-checks-steps

@@ -254,7 +254,7 @@ The `.env` is never executed as shell: the entrypoint reads only the keys it nee
 
 There is no `main`. `staging` is the default branch and the target of every pull request; `production` only moves by the *Release* workflow (fast-forward from `staging`) or by a `hotfix/*` pull request, followed by the automatic `sync/<tag>` pull request back into `staging`. Set `staging` as the default branch in *Settings → General*: the scheduled workflows and the Pest TIA baseline run on it.
 
-Recommended protections: protected `staging` and `production` branches, with the `pr-checks.yml` checks required.
+Recommended protections: protected `staging` and `production` branches, with the `PR checks` check required.
 
 ### Self-hosted CI runner
 
@@ -295,7 +295,8 @@ GitHub bills each job rounded up to the whole minute, so the triggers aim at one
 | `tests.yml` | Pull requests not only about docs or other workflows | Pest with TIA: only the tests affected by the PR run, against the graph recorded by `tia-baseline.yml`. |
 | `tia-baseline.yml` | Push to `main` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
 | `container-scan.yml` | Pull requests and pushes to `main` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `main`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
-| `format.yml`, `secret-scan.yml`, `dependency-audit.yml` | Pull requests (the audit only when a manifest or lock file changes), and pushes to `main` | Pint with a `style:` commit, gitleaks, `composer audit` / `npm audit`. |
+| `pr-checks.yml` | Every pull request | One job, so GitHub bills one minute instead of one per check: gitleaks, `composer audit` / `npm audit` (only when a manifest or lock file changes, warn only), Pint with a `style:` commit (only when PHP files change), the changelog check, the PRs-to-production rule and the compose policy. Every step runs even if an earlier one failed. Always on GitHub-hosted runners. |
+| `secret-scan.yml`, `dependency-audit.yml` | Pushes to the default branch and weekly | The full-history gitleaks scan and the audits, which also catch advisories published without any code change. |
 | `style-audit.yml`, `mutation.yml` | Weekly, manual | Full-repo Pint, mutation score. |
 
 Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `main`, and for the few minutes in which the baseline of a lock file change merged into `main` is still running. Otherwise Pest prints `affected` or `replayed`.
@@ -461,7 +462,7 @@ Migrations run **before** the rollout and never in the entrypoint: if a migratio
 - **Networks**: the only external network is the app's own proxy network, `traefik-<id>-<env>` (`traefik-${COMPOSE_PROJECT_NAME}` in the compose file), which `deploy-gateway-add-app` creates; `traefik.docker.network` must be that one. The others must be `<id>-<env>_…`.
 - **Traefik**: routers, services and middlewares are named `<id>-<env>` or start with `<id>-<env>--`. Every router sets `rule`, `entrypoints` **and** `service`, the last one naming a service of its own (`<id>-<env>` or `<id>-<env>--…`): without it Traefik makes up a name (`<compose service>-<project>`) that can be the service of another app. The rule is ``Host(`host`)`` with a host of `ALLOWED_HOSTS` (backticks, no double quotes), optionally followed by `&&` and `Path`, `PathPrefix`, `PathRegexp`, `Header`, `HeaderRegexp`, `Method`, `Query`, `QueryRegexp` or `ClientIP`; no `||`, `!` or parentheses. Entrypoints and certresolvers must be in the allow-lists of `deploy.conf`. The `buffering`, `retry`, `forwardauth` and `errors` middlewares are not allowed.
 
-The same policy runs on every pull request (`pr-checks.yml`, job `compose-policy`), at the version in `deploy/gateway.version`, with the pinned `yq`. If you add variables with `${VAR:?}` to `deploy/compose.yml`, add a dummy value for them in that job.
+The same policy runs on every pull request (`pr-checks.yml`, the *Compose policy* steps), at the version in `deploy/gateway.version`, with the pinned `yq`. If you add variables with `${VAR:?}` to `deploy/compose.yml`, add a dummy value for them in that job.
 
 The budget has a consequence for the variables of the `.env`: `APP_MEMORY_LIMIT`, `DB_MEMORY_LIMIT` and `APP_CPUS` are limited by `MAX_APP_MEMORY_MB` and `MAX_APP_CPUS` of the environment's `deploy.conf`. Raising them without raising the matching `MAX_APP_*` on the server makes `activate` refuse the compose file: see *Gateway settings* in step 3.
 

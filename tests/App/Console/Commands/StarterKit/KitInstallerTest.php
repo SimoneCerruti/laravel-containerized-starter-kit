@@ -55,7 +55,9 @@ PHP);
             'container-scan.yml' => "on:\n  push:\n    branches: [main]\n",
             'tests.yml' => "# tia-baseline.yml already runs the suite on every push to main.\n",
         ];
-        $files = [];
+        $files = [
+            '.starterkit/core/files/.github/workflows/pr-checks.yml' => "steps:\n  - run: first\n  # @kit:pr-checks-steps\n",
+        ];
 
         foreach ($workflows as $name => $contents) {
             $files[".starterkit/core/files/.github/workflows/{$name}"] = $contents;
@@ -66,8 +68,15 @@ PHP);
 
         $withDeploy = createProjectFixture([...$files, '.dockerignore' => "# @kit:dockerignore\n"]);
         mkdir($withDeploy.'/.starterkit/deploy', 0755, true);
+        mkdir($withDeploy.'/.starterkit/deploy/fragments', 0755, true);
         copy(base_path('.starterkit/deploy/module.php'), $withDeploy.'/.starterkit/deploy/module.php');
+        copy(base_path('.starterkit/deploy/fragments/pr-checks-steps.yml'), $withDeploy.'/.starterkit/deploy/fragments/pr-checks-steps.yml');
         (new KitInstaller($withDeploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => true]));
+
+        $pr_checks = '/.github/workflows/pr-checks.yml';
+
+        expect(file_get_contents($withoutDeploy.$pr_checks))->toBe("steps:\n  - run: first\n")
+            ->and(file_get_contents($withDeploy.$pr_checks))->toContain("  - name: Changelog (only the Unreleased section changes)\n")->not->toContain('@kit:');
 
         foreach (array_keys($workflows) as $name) {
             $path = "/.github/workflows/{$name}";
