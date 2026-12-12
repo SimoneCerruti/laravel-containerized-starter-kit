@@ -63,6 +63,16 @@ services:
       # every router names its service: without one Traefik makes up a name (<service>-<project>) that can be another app's service
       - traefik.http.routers.${COMPOSE_PROJECT_NAME}.service=${COMPOSE_PROJECT_NAME}
       - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=80
+      # www.<APP_HOST> redirects to <APP_HOST>: the www host must be in ALLOWED_HOSTS of the deploy.conf of every environment
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.rule=Host(`www.${APP_HOST}`)
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.tls=true
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.tls.certresolver=${TRAEFIK_CERTRESOLVER:-cloudflare}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.service=${COMPOSE_PROJECT_NAME}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.middlewares=${COMPOSE_PROJECT_NAME}--www
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.regex=^https://www\.(.*)
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.replacement=https://$${1}
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.permanent=true
 
   db:
     # pinned by digest (required by the gateway): Renovate updates tag and digest together

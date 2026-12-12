@@ -33,7 +33,7 @@ The order of this file: first what to do on a new project (Part 1), then routine
 - [Monitoring](#monitoring)
 - [Operations](#operations)
   - [Migrations: expand / contract](#migrations-expand--contract)
-  - [Adding the `www` redirect](#adding-the-www-redirect)
+  - [The `www` redirect](#the-www-redirect)
   - [MailPit in staging](#mailpit-in-staging)
 
 **Part 3 — Reference** (how it works and why)
@@ -73,8 +73,10 @@ The server needs Docker with the Compose plugin, `jq`, `flock`, `logger`, `curl`
 3. **Register the app + environment** on the server (an app with production only uses `production` too):
 
    ```bash
-   sudo deploy-gateway-add-app <app> <env> "app.example.com" ./deploy_key.pub ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres"
+   sudo deploy-gateway-add-app <app> <env> "app.example.com www.app.example.com" ./deploy_key.pub ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres"
    ```
+
+   Give the `www.` host next to the apex one, for every environment: `deploy/compose.yml` redirects `www.<APP_HOST>` to `<APP_HOST>` (see [The `www` redirect](#the-www-redirect)) and the gateway refuses a compose file with a router host that is not in `ALLOWED_HOSTS`.
 
    It creates `/var/www/<app>/<env>/deploy.conf` (root-owned), `state/`, the proxy network `traefik-<id>-<env>` (with the Traefik container attached) and the `authorized_keys` line with the forced command. `<env>` has no hyphens. If `/var/www/<app>` already exists it must be owned by root and not writable by group or others: `deploy-gateway-add-app` checks it and does not change it.
 
@@ -326,7 +328,7 @@ Staging can catch every email the app sends in [MailPit](https://mailpit.axllent
 1. Allow the image and raise the budget on the server (MailPit adds 256 MB and 0.25 CPU; `pr-checks.yml` checks staging with the same numbers):
 
    ```bash
-   sudo deploy-gateway-add-app <app> staging "app.example.com" ./deploy_key.pub \
+   sudo deploy-gateway-add-app <app> staging "app.example.com www.app.example.com" ./deploy_key.pub \
      ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres axllent/mailpit" \
      MAX_APP_MEMORY_MB=4352 MAX_APP_CPUS=5
    ```
@@ -365,21 +367,15 @@ Staging can catch every email the app sends in [MailPit](https://mailpit.axllent
 
 The password is as strong as you make it: use a long random one, keep it in the password manager, and rotate it by changing `MAILPIT_UI_AUTH` and deploying again. To turn MailPit off, remove `COMPOSE_PROFILES` from the `.env` and set the real `MAIL_*` values; the next deploy leaves the service stopped (an orphan container is not removed automatically: `docker compose rm -sf mailpit` in `state/`).
 
-### Adding the `www` redirect
+### The `www` redirect
 
-The compose file does not include it. To add it, put the `www.` host in `ALLOWED_HOSTS` and add these labels to `app` (the router and middleware names must be `${COMPOSE_PROJECT_NAME}` or start with `${COMPOSE_PROJECT_NAME}--`):
+`deploy/compose.yml` redirects `www.<APP_HOST>` permanently to `<APP_HOST>`, with a router and a middleware on `app` (the labels ending in `--www`). It is on in every environment, so three things go with it:
 
-```yaml
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.rule=Host(`www.${APP_HOST}`)
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.tls=true
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.tls.certresolver=${TRAEFIK_CERTRESOLVER:-cloudflare}
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.service=${COMPOSE_PROJECT_NAME}
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.middlewares=${COMPOSE_PROJECT_NAME}--www
-- traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.regex=^https://www\.(.*)
-- traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.replacement=https://$${1}
-- traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.permanent=true
-```
+- `www.<APP_HOST>` must be in `ALLOWED_HOSTS` of the `deploy.conf` of each environment: pass both hosts to `deploy-gateway-add-app` (`"app.example.com www.app.example.com"`, also for staging, whose compose file is the same). Without it the gateway refuses the compose file and the deploy fails. `pr-checks.yml` already checks the compose file with both hosts.
+- The `www` DNS record must exist, proxied if the site is behind Cloudflare, or nobody reaches the redirect.
+- Traefik asks the certificate resolver for a certificate for the `www` host too.
+
+To go without the redirect (an app that has no `www` host), remove the nine `--www` labels from `deploy/compose.yml` and the `www.` host from the two `--hosts` of `pr-checks.yml`. The router and middleware names must stay `${COMPOSE_PROJECT_NAME}` or start with `${COMPOSE_PROJECT_NAME}--`.
 
 ## How it works
 

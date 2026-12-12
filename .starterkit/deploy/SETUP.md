@@ -8,7 +8,7 @@ The code is built in CI and rolled out to the shared VPS (Traefik + Docker Compo
 | --- | --- | --- | --- |
 | 1 | Gateway 2.0.0 on the server (once per server, skip if already installed) | `sudo ./install.sh --expect-sha256 <deploy/gateway.sha256>` from the release archive | *Server setup*, step 1 |
 | 2 | Deploy key, one per app + environment | `ssh-keygen -t ed25519 -N "" -C "__KIT_APP_SLUG__-<env>" -f ./deploy_key` | *Server setup*, step 2 |
-| 3 | Register app + environment | `sudo deploy-gateway-add-app <app> <env> "<APP_HOST>" <deploy_key.pub> ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres"` | *Server setup*, step 3 |
+| 3 | Register app + environment | `sudo deploy-gateway-add-app <app> <env> "<APP_HOST> www.<APP_HOST>" <deploy_key.pub> ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres"` | *Server setup*, step 3 |
 | 4 | Traefik: `websecure` entrypoint, `cloudflare` certresolver, container named `traefik` | after recreating it: `sudo deploy-gateway-connect-traefik` | *Server setup*, step 5 |
 | 5 | Known hosts | `ssh-keyscan -H -t ed25519 <host>`, fingerprint checked on the server | *`DEPLOY_KNOWN_HOSTS`* |
 | 6 | Docker Hub | private repo `<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__`, one read-write and one read-only token | *`DOCKERHUB_*`* |
@@ -42,6 +42,7 @@ Everything is a repository secret (no variables), so nothing shows in the UI or 
 ### Registering the app: what to know
 
 - `<app>` is `__KIT_APP_SLUG__` by default, or a domain name (`example.com`): lowercase letters and digits, segments separated by a single `.` or `-`, at most 40 characters. Docker and Traefik use the **id** (`<app>` with dots as hyphens): `COMPOSE_PROJECT_NAME=<id>-<env>`, network `traefik-<id>-<env>`; `deploy-gateway --names <app> <env>` prints them.
+- Register the `www.` host next to the apex one, in **every** environment (`"<APP_HOST> www.<APP_HOST>"`): `deploy/compose.yml` redirects `www.<APP_HOST>` to `<APP_HOST>`, and the gateway refuses a compose file whose router host is not in `ALLOWED_HOSTS`. The `www` DNS record must exist too (proxied, if you use Cloudflare). To go without the redirect, remove the `--www` labels from `deploy/compose.yml` and the `www.` host from `--hosts` in `pr-checks.yml`.
 - A name that extends another app's name with a hyphenated label is refused (`shop.example.com` next to `example.com`): use `example-shop`. A host already assigned to another app + environment is refused.
 - `ALLOWED_IMAGE_REPOS` is **required**: the app image and every image of the compose file. Add a repository whenever you add a service with another image.
 - Optional settings, passed as `KEY=value`: `ALLOWED_REGISTRIES` (images not on Docker Hub), `ALLOWED_CERTRESOLVERS`, `ALLOWED_ENTRYPOINTS`, `MIGRATE_COMMAND`, and the budget `MAX_SERVICES` (8), `MAX_APP_MEMORY_MB` (4096), `MAX_APP_CPUS` (4), `MAX_APP_PIDS` (4096), `MAX_NETWORKS` (4), `MAX_SERVICE_*`, `MIGRATE_TIMEOUT` (1800 s). Raise them together with `APP_MEMORY_LIMIT`, `DB_MEMORY_LIMIT`, `APP_CPUS` or when adding services (`app` counts 3 times).
