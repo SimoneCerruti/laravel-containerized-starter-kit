@@ -25,6 +25,7 @@ The order of this file: first what to do on a new project (Part 1), then routine
     - [`RELEASE_APP_ID`, `RELEASE_APP_PRIVATE_KEY`](#release_app_id-release_app_private_key)
     - [`GATEWAY_REPOSITORY`, `GATEWAY_REPO_TOKEN`](#gateway_repository-gateway_repo_token)
     - [`DOTENV_STAGING`, `DOTENV_PRODUCTION`](#dotenv_staging-dotenv_production)
+  - [Self-hosted CI runner](#self-hosted-ci-runner)
 - [First start](#first-start)
 
 **Part 2 — Day to day**
@@ -110,7 +111,7 @@ Until the first new deploy of an environment, `prune` removes nothing: it keeps 
 
 ## GitHub setup
 
-**Secrets** (repository). Everything is a secret, no variables: nothing shows in the GitHub UI or in the logs.
+**Secrets** (repository). Everything is a secret: nothing shows in the GitHub UI or in the logs. The only variable is the optional `CI_RUNNER` (see [Self-hosted CI runner](#self-hosted-ci-runner)).
 
 | Name | Content |
 | --- | --- |
@@ -247,6 +248,36 @@ The `.env` of each environment must contain at least: `APP_NAME`, `APP_ENV`, `AP
 The `.env` is never executed as shell: the entrypoint reads only the keys it needs (`APP_ENV`, `APP_URL`, `FASTCGI_HTTPS`, `APP_WORKERS_*`, `PHP_*`) and expands nothing.
 
 Recommended protections: protected `main`, `staging` and `production` branches, with the `pr-checks.yml` checks required.
+
+### Self-hosted CI runner
+
+A private repository on the GitHub Free plan has 2000 Actions minutes a month, each job billed rounded up to the next minute. The heavy workflows (`tests.yml`, `tia-baseline.yml`, `container-scan.yml`, `mutation.yml`) can run on your own machine instead: the runner asks GitHub for jobs, runs them with your hardware and sends the result back, so checks, logs and the PR status look the same. GitHub does not count minutes on self-hosted runners today (the announced fee was postponed).
+
+The workflows read the repository variable `CI_RUNNER`: unset means `ubuntu-latest` (GitHub-hosted), `self-hosted` means your runner. Deploy, Release, Hotfix and the short PR checks always stay on GitHub, so a release never depends on your computer being on.
+
+Only for a private repository: on a public one, a pull request from a fork would run its code on your machine.
+
+**Requirements**
+
+- A Linux host or VM, not the development environment: `setup-php` says parallel jobs conflict with a dev stack, and the suite's `pkill -f "playwright run-server"` kills every Playwright server of the machine. On Windows use a dedicated WSL2 distribution.
+- Docker (the Postgres service container and the image build), `git`, `curl`, `unzip` and the [GitHub CLI](https://cli.github.com) (Pest TIA downloads the baseline with `gh run download`).
+- Passwordless `sudo` for the runner user: the Playwright system libraries are installed with it.
+- Port 5432 free on the host, the Postgres service container maps it.
+- One runner only: a second one on the same host would run two Postgres containers and two suites at once.
+- The `setup-php` [requirements for self-hosted runners](https://github.com/shivammathur/setup-php/wiki/Requirements-for-self-hosted-runners).
+- The PHP patch version needs no manual care: the workflows set the `update: true` environment variable on `setup-php`, so a runner (hosted or self-hosted) with an older preinstalled PHP patch is upgraded to satisfy the `php` constraint of `composer.json`.
+
+**Install**
+
+1. Repository → *Settings → Actions → Runners → New self-hosted runner*, choose Linux and run the shown commands in the runner directory. Keep the default labels (`self-hosted`, `Linux`, `X64`).
+2. Install it as a service, so it starts with the host: `sudo ./svc.sh install && sudo ./svc.sh start`. In WSL2 enable systemd first (`systemd=true` in `/etc/wsl.conf`) and keep WSL running.
+3. Switch the workflows to it: `gh variable set CI_RUNNER --body self-hosted`.
+
+**Use**
+
+- Go back to GitHub-hosted runners (computer off, runner broken): `gh variable delete CI_RUNNER`. Jobs queued for a runner that never comes wait up to 24 hours and then fail, so switch before opening PRs.
+- A runner keeps its work directory, Composer, npm, Playwright and Docker caches between jobs: faster than GitHub-hosted, but not a clean machine every time. If a job fails in a way that looks like leftover state, clear `_work/` and retry.
+- The disk-freeing and prune steps of `container-scan.yml` run only on GitHub-hosted runners (`runner.environment`): on your machine they would delete your Docker images. Prune by hand when the disk fills up.
 
 ## First start
 

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   mutation:
     name: Mutation score
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120
 
     services:
@@ -55,6 +55,9 @@ jobs:
           php-version: "8.5"
           extensions: pdo_pgsql, intl, zip, exif, gd, bcmath, sockets, pcov
           coverage: pcov
+        env:
+          update: true
+          runner: ${{ vars.CI_RUNNER || 'github-hosted' }}
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
