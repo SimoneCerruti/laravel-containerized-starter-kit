@@ -160,7 +160,7 @@ describe('with the questions', function (): void {
     test('asks the Filament, localization, permissions, social login and AI tooling questions', function (): void {
         $project = createProjectFixture();
 
-        foreach (['filament', 'email-domain', 'force-password-change', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'agent-skills', 'cloudflare'] as $module) {
+        foreach (['filament', 'email-domain', 'force-password-change', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'agent-skills', 'ponytail', 'cloudflare'] as $module) {
             mkdir($project.'/.starterkit/'.$module, 0755, true);
         }
 
@@ -210,6 +210,7 @@ describe('with the questions', function (): void {
             ->expectsQuestion('Context7 API key (kept in .env only)', 'c7_secret')
             ->expectsConfirmation('Add CodeGraph (local code index and MCP server)?', 'yes')
             ->expectsConfirmation('Install mattpocock/skills (engineering agent skills) and configure them?', 'yes')
+            ->expectsConfirmation('Also install DietrichGebert/ponytail (lean-code skills)?', 'yes')
             ->expectsConfirmation('Is the app behind Cloudflare?', 'yes')
             ->expectsConfirmation('Write SETUP.md with the steps to do outside the app (deploy, monitoring, ...)?', 'yes')
             ->assertSuccessful();
@@ -234,6 +235,7 @@ describe('with the questions', function (): void {
             'ai_tooling' => true,
             'codegraph' => true,
             'agent_skills' => true,
+            'ponytail' => true,
             'cloudflare' => true,
         ])->not->toHaveKeys(['gh_token', 'context7_key']);
     });

@@ -91,3 +91,7 @@ test('the agent skills module pins the skills CLI and never installs for every a
         ->and(base_path('.starterkit/agent-skills/files/.ai/guidelines/agent_skills.md'))->toBeFile()
         ->and(base_path('.starterkit/agent-skills/files/docs/agents/triage-labels.md'))->toBeFile();
 });
+
+test('the ponytail module pins the skills CLI and installs only the skills of that repository', function (): void {
+    expect(ModuleManifest::load(base_path('.starterkit/ponytail'))->artisan)->toBe(['npx --yes skills@1.9.1 add DietrichGebert/ponytail -a codex -a claude-code -y']);
+});

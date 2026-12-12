@@ -67,6 +67,7 @@ final readonly class KitAnswers {
         public bool $ai_tooling = false,
         public bool $codegraph = false,
         public bool $agent_skills = false,
+        public bool $ponytail = false,
         public string $gh_token = '',
         public string $context7_key = '',
         public bool $cloudflare = false,
@@ -158,6 +159,7 @@ final readonly class KitAnswers {
             ->when($this->ai_tooling, fn ($collection) => $collection->push('ai-tooling'))
             ->when($this->ai_tooling && $this->codegraph, fn ($collection) => $collection->push('codegraph'))
             ->when($this->ai_tooling && $this->agent_skills, fn ($collection) => $collection->push('agent-skills'))
+            ->when($this->ai_tooling && $this->agent_skills && $this->ponytail, fn ($collection) => $collection->push('ponytail'))
             ->when($this->cloudflare, fn ($collection) => $collection->push('cloudflare'))
             ->merge($this->modules);
 

@@ -103,6 +103,12 @@ describe('activeModules', function (): void {
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'agent_skills' => true])->activeModules())->not->toContain('agent-skills');
     });
 
+    test('adds ponytail only together with the agent skills', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'agent_skills' => true, 'ponytail' => true])->activeModules())->toContain('agent-skills', 'ponytail')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'agent_skills' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail');
+    });
+
     test('adds codegraph only together with the AI tooling', function (): void {
         expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'codegraph' => true])->activeModules())->toContain('ai-tooling', 'codegraph')
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'codegraph' => true])->activeModules())->not->toContain('codegraph');
