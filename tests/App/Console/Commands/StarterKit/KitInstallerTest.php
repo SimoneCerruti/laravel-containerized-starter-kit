@@ -428,6 +428,28 @@ describe('ai-tooling module', function (): void {
     });
 });
 
+describe('finish-setup skill', function (): void {
+    test('is shipped by core and survives when AI tooling is off', function (): void {
+        $project = createProjectFixture([
+            'composer.json' => '{}',
+            '.claude/settings.json' => '{}',
+            '.claude/skills/laravel-best-practices/SKILL.md' => 'boost',
+            '.claude/skills/finish-setup/SKILL.md' => 'kit',
+            '.ai/rules/index.md' => 'rules',
+        ]);
+        copyShippedModuleToProject($project, 'ai-tooling');
+
+        (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'ai_tooling' => false]));
+
+        expect($project.'/.claude/skills/finish-setup/SKILL.md')->toBeFile()
+            ->and($project.'/.claude/settings.json')->not->toBeFile()
+            ->and($project.'/.claude/skills/laravel-best-practices')->not->toBeDirectory()
+            ->and($project.'/.ai')->not->toBeDirectory()
+            ->and(base_path('.starterkit/core/files/.claude/skills/finish-setup/SKILL.md'))->toBeFile()
+            ->and((string) file_get_contents(base_path('.starterkit/core/files/.claude/skills/finish-setup/SKILL.md')))->toContain('name: finish-setup');
+    });
+});
+
 describe('cloudflare module', function (): void {
     function installCloudflareFixture(bool $cloudflare): string {
         $project = createProjectFixture(['docker/Dockerfile' => "FROM base\n# @kit:web-production\n"]);
