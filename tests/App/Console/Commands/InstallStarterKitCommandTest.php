@@ -64,6 +64,15 @@ describe('with an answers file', function (): void {
             ->assertFailed();
     });
 
+    test('fails when the slug is not valid', function (): void {
+        $file = sys_get_temp_dir().'/answers_'.uniqid().'.json';
+        file_put_contents($file, json_encode(['app_name' => 'A', 'app_slug' => 'my_app']));
+
+        artisan('starter-kit:install', ['--answers' => $file])
+            ->expectsOutputToContain('The answer [app_slug] must be lowercase letters and digits')
+            ->assertFailed();
+    });
+
     test('fails when a module is missing', function (): void {
         $project = createProjectFixture();
         $answers_file = $project.'/answers.json';

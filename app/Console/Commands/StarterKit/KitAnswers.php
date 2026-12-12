@@ -26,6 +26,14 @@ final readonly class KitAnswers {
     public const TWO_FACTOR = ['none', 'optional', 'required'];
 
     /**
+     * Lowercase letters and digits joined by single hyphens: the slug ends up in Docker image names, host names (the
+     * default mail domain) and the deploy gateway app name, and an underscore or an uppercase letter breaks one of them.
+     */
+    private const string APP_SLUG_PATTERN = '/^[a-z0-9]+(-[a-z0-9]+)*$/';
+
+    private const int APP_SLUG_MAX_LENGTH = 40;
+
+    /**
      * @param  list<string>  $allowed_email_domains
      * @param  list<string>  $locales
      * @param  list<string>  $modules  optional modules picked from the multiselect
@@ -66,10 +74,31 @@ final readonly class KitAnswers {
         public string $author_name = '',
         public string $author_email = '',
     ) {
+        $slug_error = self::appSlugError($this->app_slug);
+
+        if ($slug_error !== null) {
+            throw new InvalidArgumentException("The answer [app_slug] {$slug_error}");
+        }
+
         $this->assertOneOf('license', $this->license, self::LICENSES);
         $this->assertOneOf('app_type', $this->app_type, self::APP_TYPES);
         $this->assertOneOf('permissions', $this->permissions, self::PERMISSIONS);
         $this->assertOneOf('two_factor', $this->two_factor, self::TWO_FACTOR);
+    }
+
+    /**
+     * What is wrong with an application slug, as the end of a sentence about it, or null when it is valid.
+     */
+    public static function appSlugError(string $slug): ?string {
+        if (! Str::isMatch(self::APP_SLUG_PATTERN, $slug)) {
+            return 'must be lowercase letters and digits joined by single hyphens (eg my-app): it is used in Docker image names, host names and the deploy gateway app name.';
+        }
+
+        if (\strlen($slug) > self::APP_SLUG_MAX_LENGTH) {
+            return 'must have at most '.self::APP_SLUG_MAX_LENGTH.' characters (the deploy gateway limit).';
+        }
+
+        return null;
     }
 
     /**

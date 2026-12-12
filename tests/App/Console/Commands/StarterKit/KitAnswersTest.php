@@ -29,6 +29,27 @@ describe('fromArray', function (): void {
     });
 });
 
+describe('app slug', function (): void {
+    test('accepts lowercase words joined by hyphens', function (string $slug): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => $slug])->app_slug)->toBe($slug);
+    })->with(['my-app', 'app2', 'a-b-c-3']);
+
+    test('rejects a slug that breaks image, host or gateway names', function (string $slug): void {
+        expect(fn () => KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => $slug]))
+            ->toThrow(InvalidArgumentException::class, 'The answer [app_slug] must be lowercase letters and digits');
+    })->with(['my_app', 'My App', 'My-App', '-app', 'app-', 'my--app', '']);
+
+    test('rejects a slug longer than the gateway limit', function (): void {
+        expect(fn () => KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => str_repeat('a', 41)]))
+            ->toThrow(InvalidArgumentException::class, 'at most 40 characters')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => str_repeat('a', 40)])->app_slug)->toHaveLength(40);
+    });
+
+    test('derives a valid slug from a name with spaces and accents', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'Il Mio Sito Città'])->app_slug)->toBe('il-mio-sito-citta');
+    });
+});
+
 describe('license', function (): void {
     test('rejects a license without a text to write', function (): void {
         expect(fn () => KitAnswers::fromArray(['app_name' => 'A', 'license' => 'WTFPL']))

@@ -85,7 +85,7 @@ final class InstallStarterKitCommand extends Command {
 
     private function askQuestions(): KitAnswers {
         $app_name = text('Application name', required: true);
-        $app_slug = text('Slug (Docker images, database, network)', default: Str::slug($app_name), required: true);
+        $app_slug = text('Slug (Docker images, database, network)', default: Str::slug($app_name), required: true, validate: fn (string $value): ?string => ($error = KitAnswers::appSlugError($value)) === null ? null : "The slug {$error}");
 
         $answers = [
             'app_name' => $app_name,
