@@ -48,7 +48,7 @@ echo "==> Content"
 
 unwanted=(
     .agents AGENTS.md SETUP.md renovate.json index.nginx-debian.html
-    package.json package-lock.json vite.config.js resources/js resources/css
+    package.json package-lock.json vite.config.js resources/js resources/css composer.lock
     docker tests
 )
 for path in "${unwanted[@]}"; do

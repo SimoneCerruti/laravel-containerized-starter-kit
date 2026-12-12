@@ -59,6 +59,7 @@
 /.claudeignore
 /.mcp.json
 /skills-lock.json
+/LICENSE
 
 # Local dev compose
 /docker-compose.local.yml

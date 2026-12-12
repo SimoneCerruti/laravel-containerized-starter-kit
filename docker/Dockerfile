@@ -79,10 +79,11 @@ RUN npm run build
 # the runtime image has no use for them: the compiled result is public/build. Pruning here, in a stage of
 # its own, keeps them out of every layer of the final image (a `rm` after the COPY would only hide them).
 # docker/ is not needed either: its files are copied from the build context where they are used.
+# composer.lock stays in the build context for the vendor stage, but nothing reads it at runtime.
 FROM base AS code
 
 COPY . .
-RUN rm -rf docker package.json package-lock.json vite.config.js resources/js resources/css
+RUN rm -rf docker package.json package-lock.json vite.config.js resources/js resources/css composer.lock
 
 # ========================
 # 4. WEB COMMON
