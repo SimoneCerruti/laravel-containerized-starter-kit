@@ -160,7 +160,7 @@ describe('with the questions', function (): void {
     test('asks the Filament, localization, permissions, social login and AI tooling questions', function (): void {
         $project = createProjectFixture();
 
-        foreach (['filament', 'email-domain', 'force-password-change', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'agent-skills', 'ponytail', 'cloudflare'] as $module) {
+        foreach (['filament', 'email-domain', 'force-password-change', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'mattpocock-skills', 'ponytail', 'cloudflare'] as $module) {
             mkdir($project.'/.starterkit/'.$module, 0755, true);
         }
 
@@ -234,7 +234,7 @@ describe('with the questions', function (): void {
             'socialite_registration' => true,
             'ai_tooling' => true,
             'codegraph' => true,
-            'agent_skills' => true,
+            'mattpocock_skills' => true,
             'ponytail' => true,
             'cloudflare' => true,
         ])->not->toHaveKeys(['gh_token', 'context7_key']);

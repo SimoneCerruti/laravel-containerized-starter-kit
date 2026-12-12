@@ -201,10 +201,10 @@ final class InstallStarterKitCommand extends Command {
             'gh_token' => password('GitHub token (kept in .env only)'),
             'context7_key' => password('Context7 API key (kept in .env only)'),
             'codegraph' => confirm('Add CodeGraph (local code index and MCP server)?', default: false),
-            'agent_skills' => confirm('Install mattpocock/skills (engineering agent skills) and configure them?', default: false),
+            'mattpocock_skills' => confirm('Install mattpocock/skills (engineering agent skills) and configure them?', default: false),
         ];
 
-        if ($answers['agent_skills']) {
+        if ($answers['mattpocock_skills']) {
             $answers['ponytail'] = confirm('Also install DietrichGebert/ponytail (lean-code skills)?', default: false);
         }
 

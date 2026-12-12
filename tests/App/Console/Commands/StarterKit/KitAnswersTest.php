@@ -98,15 +98,15 @@ describe('activeModules', function (): void {
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'permissions' => 'shield'])->activeModules())->toContain('permission')->not->toContain('shield');
     });
 
-    test('adds the agent skills only together with the AI tooling', function (): void {
-        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'agent_skills' => true])->activeModules())->toContain('ai-tooling', 'agent-skills')
-            ->and(KitAnswers::fromArray(['app_name' => 'A', 'agent_skills' => true])->activeModules())->not->toContain('agent-skills');
+    test('adds the mattpocock skills only together with the AI tooling', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'mattpocock_skills' => true])->activeModules())->toContain('ai-tooling', 'mattpocock-skills')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'mattpocock_skills' => true])->activeModules())->not->toContain('mattpocock-skills');
     });
 
-    test('adds ponytail only together with the agent skills', function (): void {
-        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'agent_skills' => true, 'ponytail' => true])->activeModules())->toContain('agent-skills', 'ponytail')
+    test('adds ponytail only together with the mattpocock skills', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'mattpocock_skills' => true, 'ponytail' => true])->activeModules())->toContain('mattpocock-skills', 'ponytail')
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail')
-            ->and(KitAnswers::fromArray(['app_name' => 'A', 'agent_skills' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail');
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'mattpocock_skills' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail');
     });
 
     test('adds codegraph only together with the AI tooling', function (): void {

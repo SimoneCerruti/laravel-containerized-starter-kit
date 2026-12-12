@@ -84,12 +84,12 @@ it('only injects fragments into markers that exist', function (string $module_pa
     }
 })->with(fn (): array => shippedModulePaths());
 
-test('the agent skills module pins the skills CLI and never installs for every agent', function (): void {
-    $manifest = ModuleManifest::load(base_path('.starterkit/agent-skills'));
+test('the mattpocock skills module pins the skills CLI, never installs for every agent and ships no setup files', function (): void {
+    $manifest = ModuleManifest::load(base_path('.starterkit/mattpocock-skills'));
 
     expect($manifest->artisan)->toBe(['npx --yes skills@1.9.1 add mattpocock/skills -a codex -a claude-code -y'])
-        ->and(base_path('.starterkit/agent-skills/files/.ai/guidelines/agent_skills.md'))->toBeFile()
-        ->and(base_path('.starterkit/agent-skills/files/docs/agents/triage-labels.md'))->toBeFile();
+        ->and(base_path('.starterkit/mattpocock-skills/files'))->not->toBeDirectory()
+        ->and(file_get_contents(base_path('.starterkit/mattpocock-skills/SETUP.md')))->toContain('/setup-matt-pocock-skills');
 });
 
 test('the ponytail module pins the skills CLI and installs only the skills of that repository', function (): void {
