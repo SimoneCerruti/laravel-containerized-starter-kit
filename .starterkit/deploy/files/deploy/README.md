@@ -26,6 +26,7 @@ The order of this file: first what to do on a new project (Part 1), then routine
     - [`GATEWAY_REPOSITORY`, `GATEWAY_REPO_TOKEN`](#gateway_repository-gateway_repo_token)
     - [`DOTENV_STAGING`, `DOTENV_PRODUCTION`](#dotenv_staging-dotenv_production)
   - [Self-hosted CI runner](#self-hosted-ci-runner)
+  - [CI triggers and caches](#ci-triggers-and-caches)
 - [First start](#first-start)
 
 **Part 2 — Day to day**
@@ -191,8 +192,8 @@ Two different access tokens of the same account. Create each one at *Account set
 
 | Token | Suggested description | Access permissions | Used by |
 | --- | --- | --- | --- |
-| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image |
-| `DOCKERHUB_PULL_TOKEN` | `<app> server pull` | **Read-only** | The server, only during `pull` |
+| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image and the layer cache (`_image.yml`, `container-scan.yml` on `main`) |
+| `DOCKERHUB_PULL_TOKEN` | `<app> server pull` | **Read-only** | The server, only during `pull`; `container-scan.yml` on pull requests, to read the layer cache |
 
 The token is shown **once**, when you create it: copy it straight into the secret (`gh secret set DOCKERHUB_TOKEN`, paste, Enter). Never use the account password, and never reuse the read-write token as the pull token: the whole point is that the server can never publish. If a token leaks, delete it in the same page and create a new one.
 
@@ -280,6 +281,22 @@ Only for a private repository: on a public one, a pull request from a fork would
 - Go back to GitHub-hosted runners (computer off, runner broken): `gh variable delete CI_RUNNER`. Jobs queued for a runner that never comes wait up to 24 hours and then fail, so switch before opening PRs.
 - A runner keeps its work directory, Composer, npm, Playwright and Docker caches between jobs: faster than GitHub-hosted, but not a clean machine every time. If a job fails in a way that looks like leftover state, clear `_work/` and retry.
 - The disk-freeing and prune steps of `container-scan.yml` run only on GitHub-hosted runners (`runner.environment`): on your machine they would delete your Docker images. Prune by hand when the disk fills up.
+
+### CI triggers and caches
+
+GitHub bills each job rounded up to the whole minute, so the triggers aim at one run per change.
+
+| Workflow | Runs on | What it does |
+| --- | --- | --- |
+| `tests.yml` | Pull requests not only about docs or other workflows | Pest with TIA: only the tests affected by the PR run, against the graph recorded by `tia-baseline.yml`. |
+| `tia-baseline.yml` | Push to `main` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
+| `container-scan.yml` | Pull requests and pushes to `main` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `main`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
+| `format.yml`, `secret-scan.yml`, `dependency-audit.yml` | Pull requests (the audit only when a manifest or lock file changes), and pushes to `main` | Pint with a `style:` commit, gitleaks, `composer audit` / `npm audit`. |
+| `style-audit.yml`, `mutation.yml` | Weekly, manual | Full-repo Pint, mutation score. |
+
+Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `main`, and for the few minutes in which the baseline of a lock file change merged into `main` is still running. Otherwise Pest prints `affected` or `replayed`.
+
+Caches: only `tia-baseline.yml` (Composer, npm, Playwright) and `container-scan.yml` on `main` (vulnerability databases, one entry a week) save Actions caches; every other run only restores them, so the 10 GB repository limit is not filled by per-PR copies. Check the usage with `gh api repos/{owner}/{repo}/actions/cache/usage`.
 
 ## First start
 

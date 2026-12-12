@@ -6,7 +6,7 @@ declare(strict_types=1);
  * UI language per user. The `Locale` enum is generated from the languages picked at install time,
  * and `ApplyUserLocale` sets the app locale from `User::$locale` on every authenticated request.
  * With Filament the middleware joins the panel's auth middleware, otherwise the web group.
- * `php artisan translations:audit` (simonecerruti/laravel-translation-audit) reports the missing translations,
+ * `php artisan translation:audit` (simonecerruti/laravel-translation-audit) reports the missing translations,
  * detecting the supported locales from the files in `lang/`.
  */
 return [
