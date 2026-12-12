@@ -160,7 +160,7 @@ describe('with the questions', function (): void {
     test('asks the Filament, localization, permissions, social login and AI tooling questions', function (): void {
         $project = createProjectFixture();
 
-        foreach (['filament', 'email-domain', 'force-password-change', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'mattpocock-skills', 'ponytail', 'cloudflare'] as $module) {
+        foreach (['filament', 'email-domain', 'force-password-change', 'user-invitation', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'mattpocock-skills', 'ponytail', 'cloudflare'] as $module) {
             mkdir($project.'/.starterkit/'.$module, 0755, true);
         }
 
@@ -192,6 +192,7 @@ describe('with the questions', function (): void {
             ->expectsConfirmation('Restrict the panel to some email domains?', 'yes')
             ->expectsQuestion('Allowed domains (comma separated)', 'a.com, b.com')
             ->expectsConfirmation('Force a password change for users created by an admin?', 'yes')
+            ->expectsConfirmation('Invite new users by email (they set their own password) instead of giving them one?', 'yes')
             ->expectsChoice('Two-factor authentication', 'required', ['none', 'optional', 'required', 'No', 'Optional', 'Required'])
             ->expectsConfirmation('Add a command to reset a user MFA?', 'yes')
             ->expectsConfirmation('Audit logins?', 'yes')
@@ -223,6 +224,7 @@ describe('with the questions', function (): void {
             'panel_id' => 'back-office',
             'allowed_email_domains' => ['a.com', 'b.com'],
             'force_password_change' => true,
+            'user_invitation' => true,
             'two_factor' => 'required',
             'mfa_reset' => true,
             'locales' => ['en', 'it'],

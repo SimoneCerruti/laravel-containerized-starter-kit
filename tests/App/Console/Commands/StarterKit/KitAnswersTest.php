@@ -79,6 +79,12 @@ describe('activeModules', function (): void {
             ->and($without_filament->activeModules())->toBe(['core']);
     });
 
+    test('adds the user invitation only with Filament and the forced password change', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'force_password_change' => true, 'user_invitation' => true])->activeModules())->toBe(['core', 'filament', 'force-password-change', 'user-invitation'])
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'user_invitation' => true])->activeModules())->not->toContain('user-invitation')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'force_password_change' => true, 'user_invitation' => true])->activeModules())->toBe(['core']);
+    });
+
     test('adds the MFA reset only when two-factor is enabled', function (): void {
         expect(KitAnswers::fromArray(['app_name' => 'A', 'two_factor' => 'none', 'mfa_reset' => true])->activeModules())->not->toContain('mfa-reset');
     });

@@ -112,6 +112,7 @@ final class InstallStarterKitCommand extends Command {
             $answers['panel_id'] = text('Main panel id', default: 'admin', required: true);
             $answers['allowed_email_domains'] = $this->askEmailDomains();
             $answers['force_password_change'] = confirm('Force a password change for users created by an admin?', default: false);
+            $answers['user_invitation'] = $answers['force_password_change'] && confirm('Invite new users by email (they set their own password) instead of giving them one?', default: true);
             $answers['two_factor'] = select('Two-factor authentication', ['none' => 'No', 'optional' => 'Optional', 'required' => 'Required'], default: 'none');
             $answers['mfa_reset'] = $answers['two_factor'] !== 'none' && confirm('Add a command to reset a user MFA?', default: true);
         }

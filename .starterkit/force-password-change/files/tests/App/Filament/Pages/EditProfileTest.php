@@ -21,6 +21,7 @@ describe('EditProfile', function (): void {
     });
 
     it('changes the password of the authenticated user', function (): void {
+        // @kit:profile-test-prepare
         $user = User::factory()->withInitialPassword()->create();
         actingAs($user);
 
@@ -98,4 +99,5 @@ describe('EditProfile', function (): void {
                 'password' => 'required',
             ]);
     });
+    // @kit:profile-tests
 });

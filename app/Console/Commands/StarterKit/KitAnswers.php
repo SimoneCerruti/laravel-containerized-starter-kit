@@ -51,6 +51,7 @@ final readonly class KitAnswers {
         public string $panel_id = 'admin',
         public array $allowed_email_domains = [],
         public bool $force_password_change = false,
+        public bool $user_invitation = false,
         public string $two_factor = 'none',
         public bool $mfa_reset = false,
         public bool $login_audit = false,
@@ -146,6 +147,7 @@ final readonly class KitAnswers {
             ->when($filament, fn ($collection) => $collection->push('filament'))
             ->when($filament && $this->allowed_email_domains !== [], fn ($collection) => $collection->push('email-domain'))
             ->when($filament && $this->force_password_change, fn ($collection) => $collection->push('force-password-change'))
+            ->when($filament && $this->force_password_change && $this->user_invitation, fn ($collection) => $collection->push('user-invitation'))
             ->when($filament && $this->two_factor !== 'none', fn ($collection) => $collection->push('filament-mfa'))
             ->when($filament && $this->two_factor !== 'none' && $this->mfa_reset, fn ($collection) => $collection->push('mfa-reset'))
             ->when($this->login_audit, fn ($collection) => $collection->push('login-audit'))
