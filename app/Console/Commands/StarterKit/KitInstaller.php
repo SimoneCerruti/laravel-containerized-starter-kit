@@ -38,6 +38,9 @@ final class KitInstaller {
         'tests/App/Console/Commands/InstallStarterKitCommandTest.php',
     ];
 
+    /** @var list<string> dev requirements of the kit itself, removed from the generated project */
+    private const KIT_PACKAGES = ['nikic/php-parser'];
+
     /** @var list<string> never scanned for placeholders or markers */
     private const UNSCANNED_PATHS = [
         'vendor',
@@ -104,6 +107,13 @@ final class KitInstaller {
             }
         }
 
+        $this->say('Customizing the published config files');
+
+        foreach ($manifests as $manifest) {
+            $this->applyConfigChanges($manifest, $replacer);
+        }
+
+        $this->removeKitPackages();
         $this->writeLicenseFile($replacer, $answers);
 
         if ($answers->setup_guide) {
@@ -169,6 +179,45 @@ final class KitInstaller {
 
                 return $contents;
             });
+        }
+    }
+
+    /**
+     * Changes the config files that the `artisan` commands published, entry by entry: the file stays the one of
+     * the installed version of the package, with only the listed values changed.
+     */
+    private function applyConfigChanges(ModuleManifest $manifest, PlaceholderReplacer $replacer): void {
+        $patcher = new ConfigPatcher;
+
+        foreach ($manifest->config as $file => $changes) {
+            $this->updateFile($replacer->replace($file), function (string $contents) use ($changes, $patcher, $replacer): string {
+                foreach ((array) ($changes['set'] ?? []) as $path => $expression) {
+                    $contents = $patcher->set($contents, (string) $path, $replacer->replace((string) $expression));
+                }
+
+                foreach ((array) ($changes['add'] ?? []) as $path => $expression) {
+                    $contents = $patcher->add($contents, (string) $path, $replacer->replace((string) $expression));
+                }
+
+                if (isset($changes['use'])) {
+                    $contents = $patcher->import($contents, array_map(strval(...), (array) $changes['use']));
+                }
+
+                return ($changes['strict_types'] ?? false) ? $patcher->declareStrictTypes($contents) : $contents;
+            });
+        }
+    }
+
+    /**
+     * Drops the requirements the kit only needs to install itself. They stay installed when another package
+     * needs them, as `nikic/php-parser` is for Pest.
+     */
+    private function removeKitPackages(): void {
+        $composer = $this->readJson('composer.json');
+        $packages = array_filter(self::KIT_PACKAGES, fn (string $package): bool => isset(((array) ($composer['require-dev'] ?? []))[$package]));
+
+        if ($packages !== []) {
+            $this->run(['composer', 'remove', ...$packages, '--dev', '--no-interaction', '--no-scripts']);
         }
     }
 

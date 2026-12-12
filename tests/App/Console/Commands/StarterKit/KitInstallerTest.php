@@ -47,6 +47,17 @@ PHP);
             ->and(file_get_contents($project.'/config/app.txt'))->toBe('driver=new');
     });
 
+    test('changes single entries of the published config files and drops the requirements of the kit itself', function (): void {
+        $project = createProjectFixture(['config/pkg.php' => "<?php\n\nreturn [\n    'disk' => 'public',\n];\n"]);
+        file_put_contents($project.'/composer.json', json_encode(['require' => ['laravel/framework' => '^13.0'], 'require-dev' => ['nikic/php-parser' => '^5.9']]));
+        writeModuleManifest($project, 'core', "['config' => ['config/pkg.php' => ['set' => ['disk' => \"env('DISK', 'local')\"]]]]");
+
+        (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
+
+        expect(file_get_contents($project.'/config/pkg.php'))->toContain("'disk' => env('DISK', 'local'),");
+        Process::assertRan(fn ($process): bool => $process->command === ['composer', 'remove', 'nikic/php-parser', '--dev', '--no-interaction', '--no-scripts']);
+    });
+
     test('moves the core workflows from main to staging only when the deploy module is active', function (): void {
         $workflows = [
             'tia-baseline.yml' => "on:\n  push:\n    branches: [main]\n",
