@@ -15,10 +15,10 @@ use function Safe\unlink;
 #[Signature('ai:link-hooks {--base-path= : Project to link the hooks in (defaults to this one)}')]
 #[Description('Symlink .ai/hooks into the folders the agents read their hooks from')]
 final class LinkAiHooksCommand extends Command {
-    private const SOURCE = '.ai/hooks';
+    private const string SOURCE = '.ai/hooks';
 
     /** @var array<string, bool> agent folder => created when missing */
-    private const AGENT_FOLDERS = [
+    private const array AGENT_FOLDERS = [
         '.claude' => true,
         '.codex' => false,
     ];

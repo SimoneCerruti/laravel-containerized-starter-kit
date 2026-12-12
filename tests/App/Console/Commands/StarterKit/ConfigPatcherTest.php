@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Console\Commands\StarterKit\ConfigPatcher;
 
+use function Safe\preg_match_all;
+
 function configFixture(): string {
     return <<<'PHP'
 <?php

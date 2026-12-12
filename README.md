@@ -37,9 +37,23 @@ Each module lives in `.starterkit/<module>/` and contains:
 
 - `files/`: files copied to the project root, keeping the same path (placeholders are replaced in file names too);
 - `SETUP.md` (optional, plus `SETUP.<variant>.md`): the steps to do outside the app (accounts, tokens, DNS, server). If the user accepts the last install question they are composed into `SETUP.md` in the project root, which outlives the kit;
-- `module.php`: the manifest. Keys: `require`, `require-dev`, `fragments` (file => marker => code, or a path to a file in the module), `replace`, `env`, `env_local` (`.env` only, for secrets), `artisan`, `json`, `variants` (e.g. the `filament` plugin packages or the Socialite providers) and `when_disabled` (files and packages to remove when the module is not selected). Prefer adding things from the module (files, fragments on a `@kit:` marker, e.g. `# @kit:gitignore`) over shipping them in the base and removing them with `when_disabled`; `replace` is for edits of existing text. The base files carry only the markers: a module adds its own lines there, including the entries of shared JSON files (`json.files`: `file => dotted.path => value`, a list is appended to the list already there).
+- `module.php`: the manifest. Keys: `require`, `require-dev`, `fragments` (file => marker => code, or a path to a file in the module), `replace`, `env`, `env_local` (`.env` only, for secrets), `artisan`, `config` (see below), `json`, `with` (a partial manifest merged only when a companion module is active), `variants` (e.g. the `filament` plugin packages or the Socialite providers) and `when_disabled` (files and packages to remove when the module is not selected). Prefer adding things from the module (files, fragments on a `@kit:` marker, e.g. `# @kit:gitignore`) over shipping them in the base and removing them with `when_disabled`; `replace` is for edits of existing text. The base files carry only the markers: a module adds its own lines there, including the entries of shared JSON files (`json.files`: `file => dotted.path => value`, a list is appended to the list already there).
 
-`core` is always installed. The others (Filament, 2FA, multilingual, roles and permissions, money, media library, Cloudflare, ...) depend on the answers.
+`core` is always installed. The others depend on the answers:
+
+| Area | Modules |
+| --- | --- |
+| Back office | `filament`, `email-domain`, `force-password-change`, `user-invitation` (users get an email to set their own password; needs `force-password-change`), `filament-mfa`, `mfa-reset`, `login-audit` |
+| Languages and routes | `multilingual`, `localized-routes`, `translatable` |
+| Access | `permission`, `shield`, `socialite` |
+| Data and files | `money`, `media-library`, `settings`, `tags`, `standards`, `backup`, `csv`, `pdf`, `scout`, `sitemap` |
+| Integrations | `saloon`, `slack`, `newsletter`, `cloudflare` |
+| Operations | `deploy`, `debugbar`, `nightwatch` |
+| AI tooling | `ai-tooling`, `codegraph`, `mattpocock-skills`, `ponytail` |
+
+### Package files
+
+Whatever a package can publish itself (configs, migrations, workflows, assets) is published by the package's own command during the installation (`artisan` in the manifest), never shipped as a copy: a copy would drift from the installed version. When the kit needs a different value it changes single entries of the published file with the manifest's `config` key (`file => ['strict_types', 'use', 'set', 'add']`, keys addressed by dotted path), done by `ConfigPatcher`, which uses `nikic/php-parser` and keeps the file formatting. `nikic/php-parser` is a dependency of the kit only: the installer removes it from the generated project. The kit's own configs, with no package behind them, are ordinary module files.
 
 The shared files contain `@kit:<name>` markers (e.g. `// @kit:user-traits`): that is where the modules inject their code. Unused markers are removed at the end of the installation.
 
@@ -65,8 +79,8 @@ The shared files contain `@kit:<name>` markers (e.g. `// @kit:user-traits`): tha
 
 ## What it includes
 
-- Docker environment for development and production (nginx, php-fpm, supervisor, cron) and a devcontainer.
-- GitHub workflows for tests, code style, dependency audit, secret scan and image scan, plus a weekly (non-blocking) mutation testing run. Pull requests only re-run the tests affected by their changes (Pest TIA), using a baseline graph recorded on the default branch by `tia-baseline.yml`. The heavy workflows run on a self-hosted runner when the repository variable `CI_RUNNER` is `self-hosted` (documented in `deploy/README.md`).
+- Docker environment for development and production (nginx, php-fpm, supervisor, cron, PostgreSQL 19) and a devcontainer.
+- GitHub workflows: a single quick `PR checks` job on every pull request (changed paths, secret scan, dependency audit, Pint, plus the changelog and compose-policy checks with `deploy`), the tests, the image scan and the weekly full secret scan and dependency audit, plus a weekly (non-blocking) mutation testing run. Pull requests only re-run the tests affected by their changes (Pest TIA), using a baseline graph recorded on the default branch by `tia-baseline.yml`. The heavy workflows run on a self-hosted runner when the repository variable `CI_RUNNER` is `self-hosted` (documented in `deploy/README.md`).
 - Optional `deploy` module: release flow (changelog, versioning, hotfixes), image build to Docker Hub and zero-downtime deploys to a shared VPS behind Traefik, through GitHub Actions and a single SSH gateway on the server, which lives in its own repository ([laravel-deploy-gateway](https://github.com/SimoneCerruti/laravel-deploy-gateway)) and is installed once per server. The generated project documents the design, the decisions and the server and GitHub setup in `deploy/README.md`.
 - Quality tooling: Pest (arch, mutation, type coverage), PHPStan/Larastan, Rector, Pint.
 - Application base: actions, activity log, security headers, query logger, model concerns (`HasBlameable`, `LogsAllDirtyChanges`) and macros.

@@ -74,26 +74,26 @@ PHP);
             $files[".starterkit/core/files/.github/workflows/{$name}"] = $contents;
         }
 
-        $withoutDeploy = createProjectFixture($files);
-        (new KitInstaller($withoutDeploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
+        $without_deploy = createProjectFixture($files);
+        (new KitInstaller($without_deploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
 
-        $withDeploy = createProjectFixture([...$files, '.dockerignore' => "# @kit:dockerignore\n"]);
-        mkdir($withDeploy.'/.starterkit/deploy', 0755, true);
-        mkdir($withDeploy.'/.starterkit/deploy/fragments', 0755, true);
-        copy(base_path('.starterkit/deploy/module.php'), $withDeploy.'/.starterkit/deploy/module.php');
-        copy(base_path('.starterkit/deploy/fragments/pr-checks-steps.yml'), $withDeploy.'/.starterkit/deploy/fragments/pr-checks-steps.yml');
-        (new KitInstaller($withDeploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => true]));
+        $with_deploy = createProjectFixture([...$files, '.dockerignore' => "# @kit:dockerignore\n"]);
+        mkdir($with_deploy.'/.starterkit/deploy', 0755, true);
+        mkdir($with_deploy.'/.starterkit/deploy/fragments', 0755, true);
+        copy(base_path('.starterkit/deploy/module.php'), $with_deploy.'/.starterkit/deploy/module.php');
+        copy(base_path('.starterkit/deploy/fragments/pr-checks-steps.yml'), $with_deploy.'/.starterkit/deploy/fragments/pr-checks-steps.yml');
+        (new KitInstaller($with_deploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => true]));
 
         $pr_checks = '/.github/workflows/pr-checks.yml';
 
-        expect(file_get_contents($withoutDeploy.$pr_checks))->toBe("steps:\n  - run: first\n")
-            ->and(file_get_contents($withDeploy.$pr_checks))->toContain("  - name: Changelog (only the Unreleased section changes)\n")->not->toContain('@kit:');
+        expect(file_get_contents($without_deploy.$pr_checks))->toBe("steps:\n  - run: first\n")
+            ->and(file_get_contents($with_deploy.$pr_checks))->toContain("  - name: Changelog (only the Unreleased section changes)\n")->not->toContain('@kit:');
 
         foreach (array_keys($workflows) as $name) {
             $path = "/.github/workflows/{$name}";
 
-            expect(file_get_contents($withoutDeploy.$path))->toContain('main')->not->toContain('staging')
-                ->and(file_get_contents($withDeploy.$path))->toContain('staging')->not->toContain('main');
+            expect(file_get_contents($without_deploy.$path))->toContain('main')->not->toContain('staging')
+                ->and(file_get_contents($with_deploy.$path))->toContain('staging')->not->toContain('main');
         }
     });
 

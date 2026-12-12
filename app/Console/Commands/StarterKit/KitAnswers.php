@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands\StarterKit;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -17,13 +18,13 @@ final readonly class KitAnswers {
      */
     private const array FILAMENT_PLUGIN_MODULES = ['media-library', 'permission', 'settings', 'tags', 'translatable'];
 
-    public const LICENSES = ['MIT', 'proprietary', 'Apache-2.0', 'GPL-3.0-or-later'];
+    public const array LICENSES = ['MIT', 'proprietary', 'Apache-2.0', 'GPL-3.0-or-later'];
 
-    public const APP_TYPES = ['backoffice', 'site_with_backoffice', 'site', 'api'];
+    public const array APP_TYPES = ['backoffice', 'site_with_backoffice', 'site', 'api'];
 
-    public const PERMISSIONS = ['none', 'shield', 'permission'];
+    public const array PERMISSIONS = ['none', 'shield', 'permission'];
 
-    public const TWO_FACTOR = ['none', 'optional', 'required'];
+    public const array TWO_FACTOR = ['none', 'optional', 'required'];
 
     /**
      * Lowercase letters and digits joined by single hyphens: the slug ends up in Docker image names, host names (the
@@ -144,25 +145,25 @@ final readonly class KitAnswers {
         $filament = $this->hasFilament();
 
         $modules = collect(['core'])
-            ->when($filament, fn ($collection) => $collection->push('filament'))
-            ->when($filament && $this->allowed_email_domains !== [], fn ($collection) => $collection->push('email-domain'))
-            ->when($filament && $this->force_password_change, fn ($collection) => $collection->push('force-password-change'))
-            ->when($filament && $this->force_password_change && $this->user_invitation, fn ($collection) => $collection->push('user-invitation'))
-            ->when($filament && $this->two_factor !== 'none', fn ($collection) => $collection->push('filament-mfa'))
-            ->when($filament && $this->two_factor !== 'none' && $this->mfa_reset, fn ($collection) => $collection->push('mfa-reset'))
-            ->when($this->login_audit, fn ($collection) => $collection->push('login-audit'))
-            ->when($this->multilingual, fn ($collection) => $collection->push('multilingual'))
-            ->when($this->multilingual && $this->hasPublicSite() && $this->localized_routes, fn ($collection) => $collection->push('localized-routes'))
-            ->when($this->multilingual && $this->hasPublicSite() && $this->translatable, fn ($collection) => $collection->push('translatable'))
-            ->when($this->permissions !== 'none', fn ($collection) => $collection->push('permission'))
-            ->when($this->permissions === 'shield' && $filament, fn ($collection) => $collection->push('shield'))
-            ->when($this->socialite_providers !== [], fn ($collection) => $collection->push('socialite'))
-            ->when($this->deploy, fn ($collection) => $collection->push('deploy'))
-            ->when($this->ai_tooling, fn ($collection) => $collection->push('ai-tooling'))
-            ->when($this->ai_tooling && $this->codegraph, fn ($collection) => $collection->push('codegraph'))
-            ->when($this->ai_tooling && $this->mattpocock_skills, fn ($collection) => $collection->push('mattpocock-skills'))
-            ->when($this->ai_tooling && $this->mattpocock_skills && $this->ponytail, fn ($collection) => $collection->push('ponytail'))
-            ->when($this->cloudflare, fn ($collection) => $collection->push('cloudflare'))
+            ->when($filament, fn (Collection $collection) => $collection->push('filament'))
+            ->when($filament && $this->allowed_email_domains !== [], fn (Collection $collection) => $collection->push('email-domain'))
+            ->when($filament && $this->force_password_change, fn (Collection $collection) => $collection->push('force-password-change'))
+            ->when($filament && $this->force_password_change && $this->user_invitation, fn (Collection $collection) => $collection->push('user-invitation'))
+            ->when($filament && $this->two_factor !== 'none', fn (Collection $collection) => $collection->push('filament-mfa'))
+            ->when($filament && $this->two_factor !== 'none' && $this->mfa_reset, fn (Collection $collection) => $collection->push('mfa-reset'))
+            ->when($this->login_audit, fn (Collection $collection) => $collection->push('login-audit'))
+            ->when($this->multilingual, fn (Collection $collection) => $collection->push('multilingual'))
+            ->when($this->multilingual && $this->hasPublicSite() && $this->localized_routes, fn (Collection $collection) => $collection->push('localized-routes'))
+            ->when($this->multilingual && $this->hasPublicSite() && $this->translatable, fn (Collection $collection) => $collection->push('translatable'))
+            ->when($this->permissions !== 'none', fn (Collection $collection) => $collection->push('permission'))
+            ->when($this->permissions === 'shield' && $filament, fn (Collection $collection) => $collection->push('shield'))
+            ->when($this->socialite_providers !== [], fn (Collection $collection) => $collection->push('socialite'))
+            ->when($this->deploy, fn (Collection $collection) => $collection->push('deploy'))
+            ->when($this->ai_tooling, fn (Collection $collection) => $collection->push('ai-tooling'))
+            ->when($this->ai_tooling && $this->codegraph, fn (Collection $collection) => $collection->push('codegraph'))
+            ->when($this->ai_tooling && $this->mattpocock_skills, fn (Collection $collection) => $collection->push('mattpocock-skills'))
+            ->when($this->ai_tooling && $this->mattpocock_skills && $this->ponytail, fn (Collection $collection) => $collection->push('ponytail'))
+            ->when($this->cloudflare, fn (Collection $collection) => $collection->push('cloudflare'))
             ->merge($this->modules);
 
         return $modules->unique()->values()->all();

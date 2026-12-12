@@ -27,10 +27,10 @@ use function Safe\unlink;
  * placeholders, writes the env files, installs the packages and finally removes the kit itself.
  */
 final class KitInstaller {
-    private const KIT_DIRECTORY = '.starterkit';
+    private const string KIT_DIRECTORY = '.starterkit';
 
     /** @var list<string> */
-    private const SELF_REMOVED_PATHS = [
+    private const array SELF_REMOVED_PATHS = [
         self::KIT_DIRECTORY,
         'app/Console/Commands/InstallStarterKitCommand.php',
         'app/Console/Commands/StarterKit',
@@ -39,10 +39,10 @@ final class KitInstaller {
     ];
 
     /** @var list<string> dev requirements of the kit itself, removed from the generated project */
-    private const KIT_PACKAGES = ['nikic/php-parser'];
+    private const array KIT_PACKAGES = ['nikic/php-parser'];
 
     /** @var list<string> never scanned for placeholders or markers */
-    private const UNSCANNED_PATHS = [
+    private const array UNSCANNED_PATHS = [
         'vendor',
         'node_modules',
         'storage',
