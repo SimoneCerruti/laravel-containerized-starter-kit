@@ -27,10 +27,17 @@ describe('public page', function (): void {
 });
 
 test('enables HSTS only in staging and production', function (string $environment, bool $expected): void {
-    $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = $environment;
-    putenv("APP_ENV={$environment}");
+    $previous = app()->environment();
 
-    $config = require config_path('secure-headers.php');
+    try {
+        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = $environment;
+        putenv("APP_ENV={$environment}");
+
+        $config = require config_path('secure-headers.php');
+    } finally {
+        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = $previous;
+        putenv("APP_ENV={$previous}");
+    }
 
     expect($config['hsts']['enable'])->toBe($expected);
 })->with([
@@ -38,7 +45,4 @@ test('enables HSTS only in staging and production', function (string $environmen
     'testing' => ['testing', false],
     'staging' => ['staging', true],
     'production' => ['production', true],
-])->after(function (): void {
-    $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = 'testing';
-    putenv('APP_ENV=testing');
-});
+]);
