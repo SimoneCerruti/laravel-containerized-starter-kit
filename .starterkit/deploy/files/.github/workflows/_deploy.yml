@@ -181,12 +181,27 @@ jobs:
       - name: Roll out
         run: ssh deploy-target rollout
 
+      # Goes straight to the server with the public hostname (--resolve): Cloudflare's Bot Fight Mode blocks the runners.
       - name: Check the public URL
         env:
           APP_URL: ${{ steps.dotenv.outputs.app_url }}
+          HOST: ${{ secrets.host }}
         run: |
+          app_host=${APP_URL#*://}
+          app_host=${app_host%%/*}
+          port=80
+          [[ $APP_URL == https://* ]] && port=443
+          if [[ $app_host == *:* ]]; then
+            port=${app_host##*:}
+            app_host=${app_host%%:*}
+          fi
+          # curl --resolve takes an address, while DEPLOY_HOST can be a hostname
+          address=$HOST
+          if [[ ! $HOST =~ ^[0-9.]+$ && $HOST != *:* ]]; then
+            address=$(getent ahostsv4 "$HOST" | awk 'NR == 1 {print $1}')
+          fi
           for attempt in $(seq 1 30); do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$APP_URL/up" || true)
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 --resolve "$app_host:$port:$address" "$APP_URL/up" || true)
             echo "attempt $attempt: HTTP $code"
             [[ $code == 200 ]] && exit 0
             sleep 10

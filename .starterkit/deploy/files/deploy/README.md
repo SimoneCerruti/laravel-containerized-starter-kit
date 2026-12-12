@@ -399,7 +399,7 @@ The deploy (`.github/workflows/_deploy.yml`) is a sequence of gateway verbs, one
 | Start services | `up-services` | Starts everything but `app` (the database) and waits until it is healthy. |
 | Migrate | `migrate` | Throwaway container: `php artisan migrate --force`, with no traffic. |
 | Roll out | `rollout` | Replaces `app` with no downtime (docker-rollout). |
-| Check | — | CI calls `APP_URL/up` from outside, up to 30 times. |
+| Check | — | CI calls `APP_URL/up` from outside, up to 30 times, straight at `DEPLOY_HOST` with the public hostname (`curl --resolve`), so a CDN or bot filter in front of the site cannot block it. Port 443 of the server must be reachable from the runners. |
 | Prune | `prune` | Removes old images, keeping the current and the previous one. |
 | Status | `status` | Always, even when something failed: containers, version, latest logs. |
 
