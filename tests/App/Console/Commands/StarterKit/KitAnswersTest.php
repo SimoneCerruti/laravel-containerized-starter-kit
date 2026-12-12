@@ -98,6 +98,11 @@ describe('activeModules', function (): void {
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'permissions' => 'shield'])->activeModules())->toContain('permission')->not->toContain('shield');
     });
 
+    test('adds the agent skills only together with the AI tooling', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'agent_skills' => true])->activeModules())->toContain('ai-tooling', 'agent-skills')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'agent_skills' => true])->activeModules())->not->toContain('agent-skills');
+    });
+
     test('adds codegraph only together with the AI tooling', function (): void {
         expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'codegraph' => true])->activeModules())->toContain('ai-tooling', 'codegraph')
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'codegraph' => true])->activeModules())->not->toContain('codegraph');

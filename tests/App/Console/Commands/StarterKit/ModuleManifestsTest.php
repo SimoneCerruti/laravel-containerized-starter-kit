@@ -83,3 +83,11 @@ it('only injects fragments into markers that exist', function (string $module_pa
         }
     }
 })->with(fn (): array => shippedModulePaths());
+
+test('the agent skills module pins the skills CLI and never installs for every agent', function (): void {
+    $manifest = ModuleManifest::load(base_path('.starterkit/agent-skills'));
+
+    expect($manifest->artisan)->toBe(['npx --yes skills@1.9.1 add mattpocock/skills -a codex -a claude-code -y'])
+        ->and(base_path('.starterkit/agent-skills/files/.ai/guidelines/agent_skills.md'))->toBeFile()
+        ->and(base_path('.starterkit/agent-skills/files/docs/agents/triage-labels.md'))->toBeFile();
+});
