@@ -3,13 +3,23 @@
 declare(strict_types=1);
 
 /*
- * DietrichGebert/ponytail: skills that push the agents toward the smallest change that works. An
- * option of the mattpocock/skills module, installed with the same pinned `skills` CLI and the same agents. The
- * skills are installed, not the Claude Code or Codex plugin: the plugin only installs through
- * interactive commands, and its lifecycle hooks would have to be trusted by hand.
+ * DietrichGebert/ponytail: pushes the agents toward the smallest change that works. An option of
+ * the mattpocock/skills module. Claude Code gets the plugin, declared in the project settings and
+ * pinned to a tag: its lifecycle hooks keep the mode on in every session and subagent, which the
+ * bare skills cannot do. Claude Code offers to install it when the folder is trusted. Codex keeps the
+ * skills from the pinned `skills` CLI, for Codex only so Claude Code does not load them twice: its
+ * plugin hooks would have to be trusted by hand in `/hooks`.
  */
 return [
     'artisan' => [
-        'npx --yes skills@1.9.1 add DietrichGebert/ponytail -a codex -a claude-code -y',
+        'npx --yes skills@1.9.1 add DietrichGebert/ponytail -a codex -y',
+    ],
+    'json' => [
+        'files' => [
+            '.claude/settings.json' => [
+                'extraKnownMarketplaces.ponytail' => ['source' => ['source' => 'github', 'repo' => 'DietrichGebert/ponytail', 'ref' => 'v5.4.0']],
+                'enabledPlugins.ponytail@ponytail' => true,
+            ],
+        ],
     ],
 ];

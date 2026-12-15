@@ -111,8 +111,14 @@ test('the mattpocock skills module pins the skills CLI, never installs for every
         ->and(file_get_contents(base_path('.starterkit/mattpocock-skills/SETUP.md')))->toContain('/setup-matt-pocock-skills', 'built-in `/code-review`', 'skills@1.9.1 remove code-review');
 });
 
-test('the ponytail module pins the skills CLI and installs only the skills of that repository', function (): void {
-    expect(ModuleManifest::load(base_path('.starterkit/ponytail'))->artisan)->toBe(['npx --yes skills@1.9.1 add DietrichGebert/ponytail -a codex -a claude-code -y']);
+test('the ponytail module declares the pinned Claude Code plugin and installs the skills for Codex only', function (): void {
+    $manifest = ModuleManifest::load(base_path('.starterkit/ponytail'));
+
+    expect($manifest->artisan)->toBe(['npx --yes skills@1.9.1 add DietrichGebert/ponytail -a codex -y'])
+        ->and($manifest->json_files['.claude/settings.json'])->toBe([
+            'extraKnownMarketplaces.ponytail' => ['source' => ['source' => 'github', 'repo' => 'DietrichGebert/ponytail', 'ref' => 'v5.4.0']],
+            'enabledPlugins.ponytail@ponytail' => true,
+        ]);
 });
 
 test('the multilingual module publishes the translation audit files from the package instead of shipping copies', function (): void {
