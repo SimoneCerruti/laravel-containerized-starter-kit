@@ -25,6 +25,8 @@ The order of this file: first what to do on a new project (Part 1), then routine
     - [`RELEASE_APP_ID`, `RELEASE_APP_PRIVATE_KEY`](#release_app_id-release_app_private_key)
     - [`GATEWAY_REPOSITORY`, `GATEWAY_REPO_TOKEN`](#gateway_repository-gateway_repo_token)
     - [`DOTENV_STAGING`, `DOTENV_PRODUCTION`](#dotenv_staging-dotenv_production)
+  - [Self-hosted CI runner](#self-hosted-ci-runner)
+  - [CI triggers and caches](#ci-triggers-and-caches)
 - [First start](#first-start)
 
 **Part 2 — Day to day**
@@ -32,7 +34,7 @@ The order of this file: first what to do on a new project (Part 1), then routine
 - [Monitoring](#monitoring)
 - [Operations](#operations)
   - [Migrations: expand / contract](#migrations-expand--contract)
-  - [Adding the `www` redirect](#adding-the-www-redirect)
+  - [The `www` redirect](#the-www-redirect)
   - [MailPit in staging](#mailpit-in-staging)
 
 **Part 3 — Reference** (how it works and why)
@@ -72,8 +74,10 @@ The server needs Docker with the Compose plugin, `jq`, `flock`, `logger`, `curl`
 3. **Register the app + environment** on the server (an app with production only uses `production` too):
 
    ```bash
-   sudo deploy-gateway-add-app <app> <env> "app.example.com" ./deploy_key.pub ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres"
+   sudo deploy-gateway-add-app <app> <env> "app.example.com www.app.example.com" ./deploy_key.pub ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres"
    ```
+
+   Give the `www.` host next to the apex one, for every environment: `deploy/compose.yml` redirects `www.<APP_HOST>` to `<APP_HOST>` (see [The `www` redirect](#the-www-redirect)) and the gateway refuses a compose file with a router host that is not in `ALLOWED_HOSTS`.
 
    It creates `/var/www/<app>/<env>/deploy.conf` (root-owned), `state/`, the proxy network `traefik-<id>-<env>` (with the Traefik container attached) and the `authorized_keys` line with the forced command. `<env>` has no hyphens. If `/var/www/<app>` already exists it must be owned by root and not writable by group or others: `deploy-gateway-add-app` checks it and does not change it.
 
@@ -110,7 +114,7 @@ Until the first new deploy of an environment, `prune` removes nothing: it keeps 
 
 ## GitHub setup
 
-**Secrets** (repository). Everything is a secret, no variables: nothing shows in the GitHub UI or in the logs.
+**Secrets** (repository). Everything is a secret: nothing shows in the GitHub UI or in the logs. The only variable is the optional `CI_RUNNER` (see [Self-hosted CI runner](#self-hosted-ci-runner)).
 
 | Name | Content |
 | --- | --- |
@@ -188,8 +192,8 @@ Two different access tokens of the same account. Create each one at *Account set
 
 | Token | Suggested description | Access permissions | Used by |
 | --- | --- | --- | --- |
-| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image |
-| `DOCKERHUB_PULL_TOKEN` | `<app> server pull` | **Read-only** | The server, only during `pull` |
+| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image and the layer cache (`_image.yml`, `container-scan.yml` on `main`) |
+| `DOCKERHUB_PULL_TOKEN` | `<app> server pull` | **Read-only** | The server, only during `pull`; `container-scan.yml` on pull requests, to read the layer cache |
 
 The token is shown **once**, when you create it: copy it straight into the secret (`gh secret set DOCKERHUB_TOKEN`, paste, Enter). Never use the account password, and never reuse the read-write token as the pull token: the whole point is that the server can never publish. If a token leaks, delete it in the same page and create a new one.
 
@@ -250,7 +254,54 @@ The `.env` is never executed as shell: the entrypoint reads only the keys it nee
 
 There is no `main`. `staging` is the default branch and the target of every pull request; `production` only moves by the *Release* workflow (fast-forward from `staging`) or by a `hotfix/*` pull request, followed by the automatic `sync/<tag>` pull request back into `staging`. Set `staging` as the default branch in *Settings → General*: the scheduled workflows and the Pest TIA baseline run on it.
 
-Recommended protections: protected `staging` and `production` branches, with the `pr-checks.yml` checks required.
+Recommended protections: protected `staging` and `production` branches, with the `PR checks` check required.
+
+### Self-hosted CI runner
+
+A private repository on the GitHub Free plan has 2000 Actions minutes a month, each job billed rounded up to the next minute. The heavy workflows (`tests.yml`, `tia-baseline.yml`, `container-scan.yml`, `mutation.yml`) can run on your own machine instead: the runner asks GitHub for jobs, runs them with your hardware and sends the result back, so checks, logs and the PR status look the same. GitHub does not count minutes on self-hosted runners today (the announced fee was postponed).
+
+The workflows read the repository variable `CI_RUNNER`: unset means `ubuntu-latest` (GitHub-hosted), `self-hosted` means your runner. Deploy, Release, Hotfix and the short PR checks always stay on GitHub, so a release never depends on your computer being on.
+
+Only for a private repository: on a public one, a pull request from a fork would run its code on your machine.
+
+**Requirements**
+
+- A Linux host or VM, not the development environment: `setup-php` says parallel jobs conflict with a dev stack, and the suite's `pkill -f "playwright run-server"` kills every Playwright server of the machine. On Windows use a dedicated WSL2 distribution.
+- Docker (the Postgres service container and the image build), `git`, `curl`, `unzip` and the [GitHub CLI](https://cli.github.com) (Pest TIA downloads the baseline with `gh run download`).
+- Passwordless `sudo` for the runner user: the Playwright system libraries are installed with it.
+- Port 5432 free on the host, the Postgres service container maps it.
+- One runner only: a second one on the same host would run two Postgres containers and two suites at once.
+- The `setup-php` [requirements for self-hosted runners](https://github.com/shivammathur/setup-php/wiki/Requirements-for-self-hosted-runners).
+- The PHP patch version needs no manual care: the workflows set the `update: true` environment variable on `setup-php`, so a runner (hosted or self-hosted) with an older preinstalled PHP patch is upgraded to satisfy the `php` constraint of `composer.json`.
+
+**Install**
+
+1. Repository → *Settings → Actions → Runners → New self-hosted runner*, choose Linux and run the shown commands in the runner directory. Keep the default labels (`self-hosted`, `Linux`, `X64`).
+2. Install it as a service, so it starts with the host: `sudo ./svc.sh install && sudo ./svc.sh start`. In WSL2 enable systemd first (`systemd=true` in `/etc/wsl.conf`) and keep WSL running.
+3. Switch the workflows to it: `gh variable set CI_RUNNER --body self-hosted`.
+
+**Use**
+
+- Go back to GitHub-hosted runners (computer off, runner broken): `gh variable delete CI_RUNNER`. Jobs queued for a runner that never comes wait up to 24 hours and then fail, so switch before opening PRs.
+- A runner keeps its work directory, Composer, npm, Playwright and Docker caches between jobs: faster than GitHub-hosted, but not a clean machine every time. If a job fails in a way that looks like leftover state, clear `_work/` and retry.
+- The disk-freeing and prune steps of `container-scan.yml` run only on GitHub-hosted runners (`runner.environment`): on your machine they would delete your Docker images. Prune by hand when the disk fills up.
+
+### CI triggers and caches
+
+GitHub bills each job rounded up to the whole minute, so the triggers aim at one run per change.
+
+| Workflow | Runs on | What it does |
+| --- | --- | --- |
+| `tests.yml` | Pull requests not only about docs or other workflows | Pest with TIA: only the tests affected by the PR run, against the graph recorded by `tia-baseline.yml`. |
+| `tia-baseline.yml` | Push to `main` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
+| `container-scan.yml` | Pull requests and pushes to `main` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `main`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
+| `pr-checks.yml` | Every pull request | One job, so GitHub bills one minute instead of one per check: gitleaks, `composer audit` / `npm audit` (only when a manifest or lock file changes, warn only), Pint with a `style:` commit (only when PHP files change), the changelog check, the PRs-to-production rule and the compose policy. Every step runs even if an earlier one failed. Always on GitHub-hosted runners. |
+| `secret-scan.yml`, `dependency-audit.yml` | Pushes to the default branch and weekly | The full-history gitleaks scan and the audits, which also catch advisories published without any code change. |
+| `style-audit.yml`, `mutation.yml` | Weekly, manual | Full-repo Pint, mutation score. |
+
+Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `main`, and for the few minutes in which the baseline of a lock file change merged into `main` is still running. Otherwise Pest prints `affected` or `replayed`.
+
+Caches: only `tia-baseline.yml` (Composer, npm, Playwright) and `container-scan.yml` on `main` (vulnerability databases, one entry a week) save Actions caches; every other run only restores them, so the 10 GB repository limit is not filled by per-PR copies. Check the usage with `gh api repos/{owner}/{repo}/actions/cache/usage`.
 
 ## First start
 
@@ -299,7 +350,7 @@ Staging can catch every email the app sends in [MailPit](https://mailpit.axllent
 1. Allow the image and raise the budget on the server (MailPit adds 256 MB and 0.25 CPU; `pr-checks.yml` checks staging with the same numbers):
 
    ```bash
-   sudo deploy-gateway-add-app <app> staging "app.example.com" ./deploy_key.pub \
+   sudo deploy-gateway-add-app <app> staging "app.example.com www.app.example.com" ./deploy_key.pub \
      ALLOWED_IMAGE_REPOS="docker.io/<DOCKERHUB_NAMESPACE>/__KIT_APP_SLUG__ postgres axllent/mailpit" \
      MAX_APP_MEMORY_MB=4352 MAX_APP_CPUS=5
    ```
@@ -338,21 +389,15 @@ Staging can catch every email the app sends in [MailPit](https://mailpit.axllent
 
 The password is as strong as you make it: use a long random one, keep it in the password manager, and rotate it by changing `MAILPIT_UI_AUTH` and deploying again. To turn MailPit off, remove `COMPOSE_PROFILES` from the `.env` and set the real `MAIL_*` values; the next deploy leaves the service stopped (an orphan container is not removed automatically: `docker compose rm -sf mailpit` in `state/`).
 
-### Adding the `www` redirect
+### The `www` redirect
 
-The compose file does not include it. To add it, put the `www.` host in `ALLOWED_HOSTS` and add these labels to `app` (the router and middleware names must be `${COMPOSE_PROJECT_NAME}` or start with `${COMPOSE_PROJECT_NAME}--`):
+`deploy/compose.yml` redirects `www.<APP_HOST>` permanently to `<APP_HOST>`, with a router and a middleware on `app` (the labels ending in `--www`). It is on in every environment, so three things go with it:
 
-```yaml
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.rule=Host(`www.${APP_HOST}`)
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.tls=true
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.tls.certresolver=${TRAEFIK_CERTRESOLVER:-cloudflare}
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.service=${COMPOSE_PROJECT_NAME}
-- traefik.http.routers.${COMPOSE_PROJECT_NAME}--www.middlewares=${COMPOSE_PROJECT_NAME}--www
-- traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.regex=^https://www\.(.*)
-- traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.replacement=https://$${1}
-- traefik.http.middlewares.${COMPOSE_PROJECT_NAME}--www.redirectregex.permanent=true
-```
+- `www.<APP_HOST>` must be in `ALLOWED_HOSTS` of the `deploy.conf` of each environment: pass both hosts to `deploy-gateway-add-app` (`"app.example.com www.app.example.com"`, also for staging, whose compose file is the same). Without it the gateway refuses the compose file and the deploy fails. `pr-checks.yml` already checks the compose file with both hosts.
+- The `www` DNS record must exist, proxied if the site is behind Cloudflare, or nobody reaches the redirect.
+- Traefik asks the certificate resolver for a certificate for the `www` host too.
+
+To go without the redirect (an app that has no `www` host), remove the nine `--www` labels from `deploy/compose.yml` and the `www.` host from the two `--hosts` of `pr-checks.yml`. The router and middleware names must stay `${COMPOSE_PROJECT_NAME}` or start with `${COMPOSE_PROJECT_NAME}--`.
 
 ## How it works
 
@@ -372,7 +417,7 @@ The deploy (`.github/workflows/_deploy.yml`) is a sequence of gateway verbs, one
 | Start services | `up-services` | Starts everything but `app` (the database) and waits until it is healthy. |
 | Migrate | `migrate` | Throwaway container: `php artisan migrate --force`, with no traffic. |
 | Roll out | `rollout` | Replaces `app` with no downtime (docker-rollout). |
-| Check | — | CI calls `APP_URL/up` from outside, up to 30 times. |
+| Check | — | CI calls `APP_URL/up` from outside, up to 30 times, straight at `DEPLOY_HOST` with the public hostname (`curl --resolve`), so a CDN or bot filter in front of the site cannot block it. Port 443 of the server must be reachable from the runners. |
 | Prune | `prune` | Removes old images, keeping the current and the previous one. |
 | Status | `status` | Always, even when something failed: containers, version, latest logs. |
 
@@ -417,7 +462,7 @@ Migrations run **before** the rollout and never in the entrypoint: if a migratio
 - **Networks**: the only external network is the app's own proxy network, `traefik-<id>-<env>` (`traefik-${COMPOSE_PROJECT_NAME}` in the compose file), which `deploy-gateway-add-app` creates; `traefik.docker.network` must be that one. The others must be `<id>-<env>_…`.
 - **Traefik**: routers, services and middlewares are named `<id>-<env>` or start with `<id>-<env>--`. Every router sets `rule`, `entrypoints` **and** `service`, the last one naming a service of its own (`<id>-<env>` or `<id>-<env>--…`): without it Traefik makes up a name (`<compose service>-<project>`) that can be the service of another app. The rule is ``Host(`host`)`` with a host of `ALLOWED_HOSTS` (backticks, no double quotes), optionally followed by `&&` and `Path`, `PathPrefix`, `PathRegexp`, `Header`, `HeaderRegexp`, `Method`, `Query`, `QueryRegexp` or `ClientIP`; no `||`, `!` or parentheses. Entrypoints and certresolvers must be in the allow-lists of `deploy.conf`. The `buffering`, `retry`, `forwardauth` and `errors` middlewares are not allowed.
 
-The same policy runs on every pull request (`pr-checks.yml`, job `compose-policy`), at the version in `deploy/gateway.version`, with the pinned `yq`. If you add variables with `${VAR:?}` to `deploy/compose.yml`, add a dummy value for them in that job.
+The same policy runs on every pull request (`pr-checks.yml`, the *Compose policy* steps), at the version in `deploy/gateway.version`, with the pinned `yq`. If you add variables with `${VAR:?}` to `deploy/compose.yml`, add a dummy value for them in that job.
 
 The budget has a consequence for the variables of the `.env`: `APP_MEMORY_LIMIT`, `DB_MEMORY_LIMIT` and `APP_CPUS` are limited by `MAX_APP_MEMORY_MB` and `MAX_APP_CPUS` of the environment's `deploy.conf`. Raising them without raising the matching `MAX_APP_*` on the server makes `activate` refuse the compose file: see *Gateway settings* in step 3.
 

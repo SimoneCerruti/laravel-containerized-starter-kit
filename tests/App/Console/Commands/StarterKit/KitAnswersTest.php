@@ -29,6 +29,27 @@ describe('fromArray', function (): void {
     });
 });
 
+describe('app slug', function (): void {
+    test('accepts lowercase words joined by hyphens', function (string $slug): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => $slug])->app_slug)->toBe($slug);
+    })->with(['my-app', 'app2', 'a-b-c-3']);
+
+    test('rejects a slug that breaks image, host or gateway names', function (string $slug): void {
+        expect(fn () => KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => $slug]))
+            ->toThrow(InvalidArgumentException::class, 'The answer [app_slug] must be lowercase letters and digits');
+    })->with(['my_app', 'My App', 'My-App', '-app', 'app-', 'my--app', '']);
+
+    test('rejects a slug longer than the gateway limit', function (): void {
+        expect(fn () => KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => str_repeat('a', 41)]))
+            ->toThrow(InvalidArgumentException::class, 'at most 40 characters')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_slug' => str_repeat('a', 40)])->app_slug)->toHaveLength(40);
+    });
+
+    test('derives a valid slug from a name with spaces and accents', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'Il Mio Sito Città'])->app_slug)->toBe('il-mio-sito-citta');
+    });
+});
+
 describe('license', function (): void {
     test('rejects a license without a text to write', function (): void {
         expect(fn () => KitAnswers::fromArray(['app_name' => 'A', 'license' => 'WTFPL']))
@@ -58,6 +79,12 @@ describe('activeModules', function (): void {
             ->and($without_filament->activeModules())->toBe(['core']);
     });
 
+    test('adds the user invitation only with Filament and the forced password change', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'force_password_change' => true, 'user_invitation' => true])->activeModules())->toBe(['core', 'filament', 'force-password-change', 'user-invitation'])
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'user_invitation' => true])->activeModules())->not->toContain('user-invitation')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'force_password_change' => true, 'user_invitation' => true])->activeModules())->toBe(['core']);
+    });
+
     test('adds the MFA reset only when two-factor is enabled', function (): void {
         expect(KitAnswers::fromArray(['app_name' => 'A', 'two_factor' => 'none', 'mfa_reset' => true])->activeModules())->not->toContain('mfa-reset');
     });
@@ -75,6 +102,17 @@ describe('activeModules', function (): void {
         expect(KitAnswers::fromArray(['app_name' => 'A', 'permissions' => 'shield'])->activeModules())->toContain('permission', 'shield')
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'permissions' => 'permission'])->activeModules())->toContain('permission')
             ->and(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'permissions' => 'shield'])->activeModules())->toContain('permission')->not->toContain('shield');
+    });
+
+    test('adds the mattpocock skills only together with the AI tooling', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'mattpocock_skills' => true])->activeModules())->toContain('ai-tooling', 'mattpocock-skills')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'mattpocock_skills' => true])->activeModules())->not->toContain('mattpocock-skills');
+    });
+
+    test('adds ponytail only together with the mattpocock skills', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'mattpocock_skills' => true, 'ponytail' => true])->activeModules())->toContain('mattpocock-skills', 'ponytail')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'ai_tooling' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'mattpocock_skills' => true, 'ponytail' => true])->activeModules())->not->toContain('ponytail');
     });
 
     test('adds codegraph only together with the AI tooling', function (): void {

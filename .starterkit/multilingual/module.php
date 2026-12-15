@@ -6,10 +6,19 @@ declare(strict_types=1);
  * UI language per user. The `Locale` enum is generated from the languages picked at install time,
  * and `ApplyUserLocale` sets the app locale from `User::$locale` on every authenticated request.
  * With Filament the middleware joins the panel's auth middleware, otherwise the web group.
+ * `php artisan translation:audit` (simonecerruti/laravel-translation-audit) reports the missing translations,
+ * detecting the supported locales from the files in `lang/`. Its config and GitHub workflow are published by the
+ * package at install time instead of being copied here, so they always are the ones of the installed version. The
+ * only change is the PHP version of the workflow: the package defaults to an older one, the app requires this one.
  */
 return [
+    'artisan' => [
+        'php artisan vendor:publish --tag=laravel-translation-audit-config --tag=laravel-translation-audit-github-workflow --no-interaction',
+        "sed -i -E \"s/(php-version: )'[0-9.]+'/\\1'8.5'/\" .github/workflows/audit-translations.yml",
+    ],
     'require-dev' => [
         'laravel-lang/common' => '^6.7',
+        'simonecerruti/laravel-translation-audit' => '^0.14.0',
     ],
     'fragments' => [
         'database/migrations/0001_01_01_000000_create_users_table.php' => [

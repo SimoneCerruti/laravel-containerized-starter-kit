@@ -64,6 +64,15 @@ describe('with an answers file', function (): void {
             ->assertFailed();
     });
 
+    test('fails when the slug is not valid', function (): void {
+        $file = sys_get_temp_dir().'/answers_'.uniqid().'.json';
+        file_put_contents($file, json_encode(['app_name' => 'A', 'app_slug' => 'my_app']));
+
+        artisan('starter-kit:install', ['--answers' => $file])
+            ->expectsOutputToContain('The answer [app_slug] must be lowercase letters and digits')
+            ->assertFailed();
+    });
+
     test('fails when a module is missing', function (): void {
         $project = createProjectFixture();
         $answers_file = $project.'/answers.json';
@@ -151,7 +160,7 @@ describe('with the questions', function (): void {
     test('asks the Filament, localization, permissions, social login and AI tooling questions', function (): void {
         $project = createProjectFixture();
 
-        foreach (['filament', 'email-domain', 'force-password-change', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'cloudflare'] as $module) {
+        foreach (['filament', 'email-domain', 'force-password-change', 'user-invitation', 'filament-mfa', 'mfa-reset', 'login-audit', 'multilingual', 'localized-routes', 'translatable', 'permission', 'shield', 'socialite', 'money', 'ai-tooling', 'codegraph', 'mattpocock-skills', 'ponytail', 'cloudflare'] as $module) {
             mkdir($project.'/.starterkit/'.$module, 0755, true);
         }
 
@@ -183,6 +192,7 @@ describe('with the questions', function (): void {
             ->expectsConfirmation('Restrict the panel to some email domains?', 'yes')
             ->expectsQuestion('Allowed domains (comma separated)', 'a.com, b.com')
             ->expectsConfirmation('Force a password change for users created by an admin?', 'yes')
+            ->expectsConfirmation('Invite new users by email (they set their own password) instead of giving them one?', 'yes')
             ->expectsChoice('Two-factor authentication', 'required', ['none', 'optional', 'required', 'No', 'Optional', 'Required'])
             ->expectsConfirmation('Add a command to reset a user MFA?', 'yes')
             ->expectsConfirmation('Audit logins?', 'yes')
@@ -200,6 +210,8 @@ describe('with the questions', function (): void {
             ->expectsQuestion('GitHub token (kept in .env only)', 'ghp_secret')
             ->expectsQuestion('Context7 API key (kept in .env only)', 'c7_secret')
             ->expectsConfirmation('Add CodeGraph (local code index and MCP server)?', 'yes')
+            ->expectsConfirmation('Install mattpocock/skills (engineering agent skills) and configure them?', 'yes')
+            ->expectsConfirmation('Also install DietrichGebert/ponytail (lean-code skills)?', 'yes')
             ->expectsConfirmation('Is the app behind Cloudflare?', 'yes')
             ->expectsConfirmation('Write SETUP.md with the steps to do outside the app (deploy, monitoring, ...)?', 'yes')
             ->assertSuccessful();
@@ -212,6 +224,7 @@ describe('with the questions', function (): void {
             'panel_id' => 'back-office',
             'allowed_email_domains' => ['a.com', 'b.com'],
             'force_password_change' => true,
+            'user_invitation' => true,
             'two_factor' => 'required',
             'mfa_reset' => true,
             'locales' => ['en', 'it'],
@@ -223,6 +236,8 @@ describe('with the questions', function (): void {
             'socialite_registration' => true,
             'ai_tooling' => true,
             'codegraph' => true,
+            'mattpocock_skills' => true,
+            'ponytail' => true,
             'cloudflare' => true,
         ])->not->toHaveKeys(['gh_token', 'context7_key']);
     });

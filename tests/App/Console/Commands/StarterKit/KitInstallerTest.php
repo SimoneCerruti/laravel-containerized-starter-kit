@@ -47,6 +47,17 @@ PHP);
             ->and(file_get_contents($project.'/config/app.txt'))->toBe('driver=new');
     });
 
+    test('changes single entries of the published config files and drops the requirements of the kit itself', function (): void {
+        $project = createProjectFixture(['config/pkg.php' => "<?php\n\nreturn [\n    'disk' => 'public',\n];\n"]);
+        file_put_contents($project.'/composer.json', json_encode(['require' => ['laravel/framework' => '^13.0'], 'require-dev' => ['nikic/php-parser' => '^5.9']]));
+        writeModuleManifest($project, 'core', "['config' => ['config/pkg.php' => ['set' => ['disk' => \"env('DISK', 'local')\"]]]]");
+
+        (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
+
+        expect(file_get_contents($project.'/config/pkg.php'))->toContain("'disk' => env('DISK', 'local'),");
+        Process::assertRan(fn ($process): bool => $process->command === ['composer', 'remove', 'nikic/php-parser', '--dev', '--no-interaction', '--no-scripts']);
+    });
+
     test('moves the core workflows from main to staging only when the deploy module is active', function (): void {
         $workflows = [
             'tia-baseline.yml' => "on:\n  push:\n    branches: [main]\n",
@@ -55,25 +66,34 @@ PHP);
             'container-scan.yml' => "on:\n  push:\n    branches: [main]\n",
             'tests.yml' => "# tia-baseline.yml already runs the suite on every push to main.\n",
         ];
-        $files = [];
+        $files = [
+            '.starterkit/core/files/.github/workflows/pr-checks.yml' => "steps:\n  - run: first\n  # @kit:pr-checks-steps\n",
+        ];
 
         foreach ($workflows as $name => $contents) {
             $files[".starterkit/core/files/.github/workflows/{$name}"] = $contents;
         }
 
-        $withoutDeploy = createProjectFixture($files);
-        (new KitInstaller($withoutDeploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
+        $without_deploy = createProjectFixture($files);
+        (new KitInstaller($without_deploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
 
-        $withDeploy = createProjectFixture([...$files, '.dockerignore' => "# @kit:dockerignore\n"]);
-        mkdir($withDeploy.'/.starterkit/deploy', 0755, true);
-        copy(base_path('.starterkit/deploy/module.php'), $withDeploy.'/.starterkit/deploy/module.php');
-        (new KitInstaller($withDeploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => true]));
+        $with_deploy = createProjectFixture([...$files, '.dockerignore' => "# @kit:dockerignore\n"]);
+        mkdir($with_deploy.'/.starterkit/deploy', 0755, true);
+        mkdir($with_deploy.'/.starterkit/deploy/fragments', 0755, true);
+        copy(base_path('.starterkit/deploy/module.php'), $with_deploy.'/.starterkit/deploy/module.php');
+        copy(base_path('.starterkit/deploy/fragments/pr-checks-steps.yml'), $with_deploy.'/.starterkit/deploy/fragments/pr-checks-steps.yml');
+        (new KitInstaller($with_deploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => true]));
+
+        $pr_checks = '/.github/workflows/pr-checks.yml';
+
+        expect(file_get_contents($without_deploy.$pr_checks))->toBe("steps:\n  - run: first\n")
+            ->and(file_get_contents($with_deploy.$pr_checks))->toContain("  - name: Changelog (only the Unreleased section changes)\n")->not->toContain('@kit:');
 
         foreach (array_keys($workflows) as $name) {
             $path = "/.github/workflows/{$name}";
 
-            expect(file_get_contents($withoutDeploy.$path))->toContain('main')->not->toContain('staging')
-                ->and(file_get_contents($withDeploy.$path))->toContain('staging')->not->toContain('main');
+            expect(file_get_contents($without_deploy.$path))->toContain('main')->not->toContain('staging')
+                ->and(file_get_contents($with_deploy.$path))->toContain('staging')->not->toContain('main');
         }
     });
 
@@ -405,6 +425,28 @@ describe('ai-tooling module', function (): void {
         expect($script)->toContain('@putenv WSL_DISTRO_NAME=', '@putenv IS_WSL=')
             ->and(array_search('@putenv IS_WSL=', $script, true))->toBeLessThan(array_search('@php artisan boost:update --ansi', $script, true))
             ->and($composer['scripts']['post-update-cmd'])->toContain('@composer ai:update');
+    });
+});
+
+describe('finish-setup skill', function (): void {
+    test('is shipped by core and survives when AI tooling is off', function (): void {
+        $project = createProjectFixture([
+            'composer.json' => '{}',
+            '.claude/settings.json' => '{}',
+            '.claude/skills/laravel-best-practices/SKILL.md' => 'boost',
+            '.claude/skills/finish-setup/SKILL.md' => 'kit',
+            '.ai/rules/index.md' => 'rules',
+        ]);
+        copyShippedModuleToProject($project, 'ai-tooling');
+
+        (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'A', 'app_type' => 'api', 'ai_tooling' => false]));
+
+        expect($project.'/.claude/skills/finish-setup/SKILL.md')->toBeFile()
+            ->and($project.'/.claude/settings.json')->not->toBeFile()
+            ->and($project.'/.claude/skills/laravel-best-practices')->not->toBeDirectory()
+            ->and($project.'/.ai')->not->toBeDirectory()
+            ->and(base_path('.starterkit/core/files/.claude/skills/finish-setup/SKILL.md'))->toBeFile()
+            ->and((string) file_get_contents(base_path('.starterkit/core/files/.claude/skills/finish-setup/SKILL.md')))->toContain('name: finish-setup');
     });
 });
 

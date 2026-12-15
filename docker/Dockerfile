@@ -39,7 +39,7 @@ RUN install -d -m 0755 /etc/apt/keyrings && \
     echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
         > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
-    apt-get install -y --no-install-recommends postgresql-client-18 && \
+    apt-get install -y --no-install-recommends postgresql-client-19 && \
     apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp && \
@@ -79,10 +79,11 @@ RUN npm run build
 # the runtime image has no use for them: the compiled result is public/build. Pruning here, in a stage of
 # its own, keeps them out of every layer of the final image (a `rm` after the COPY would only hide them).
 # docker/ is not needed either: its files are copied from the build context where they are used.
+# composer.lock stays in the build context for the vendor stage, but nothing reads it at runtime.
 FROM base AS code
 
 COPY . .
-RUN rm -rf docker package.json package-lock.json vite.config.js resources/js resources/css
+RUN rm -rf docker package.json package-lock.json vite.config.js resources/js resources/css composer.lock
 
 # ========================
 # 4. WEB COMMON

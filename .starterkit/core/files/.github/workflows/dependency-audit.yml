@@ -4,14 +4,8 @@ name: Dependency audit
 # Every step runs with `continue-on-error: true`, so the job never turns red on its own.
 
 on:
-  # `composer audit --locked` and `npm audit` only read the lock files: nothing else can change the result.
-  pull_request:
-    paths:
-      - "composer.json"
-      - "composer.lock"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/dependency-audit.yml"
+  # Pull requests are audited by pr-checks.yml. `composer audit --locked` and `npm audit` only read the lock
+  # files: nothing else can change the result.
   push:
     branches: [main]
     paths:

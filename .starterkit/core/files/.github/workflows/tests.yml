@@ -18,8 +18,8 @@ on:
       - ".github/PULL_REQUEST_TEMPLATE.md"
       - ".github/workflows/container-scan.yml"
       - ".github/workflows/dependency-audit.yml"
-      - ".github/workflows/format.yml"
       - ".github/workflows/mutation.yml"
+      - ".github/workflows/pr-checks.yml"
       - ".github/workflows/secret-scan.yml"
       - ".github/workflows/style-audit.yml"
   workflow_dispatch:
@@ -39,12 +39,12 @@ jobs:
   pest:
     name: Pest suite
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
 
     services:
       db:
-        image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
         env:
           POSTGRES_DB: __KIT_APP_SLUG___test
           POSTGRES_USER: db_user
@@ -83,15 +83,20 @@ jobs:
           php-version: "8.5"
           extensions: pdo_pgsql, intl, zip, exif, gd, bcmath, sockets, pcov
           coverage: pcov
+        env:
+          update: true
+          runner: ${{ vars.CI_RUNNER || 'github-hosted' }}
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: npm
 
-      - name: Cache Composer packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Only tia-baseline.yml (main) saves these caches: entries saved on a PR ref can be restored by that
+      # PR alone, and they would push the shared ones out of the 10 GB Actions cache.
+      - name: Restore Composer cache
+        id: composer_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-php8.5-${{ hashFiles('composer.lock') }}
@@ -100,12 +105,20 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Restore npm cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
       - name: Install npm dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Cache Playwright browser
+      - name: Restore Playwright browser
         id: playwright_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}

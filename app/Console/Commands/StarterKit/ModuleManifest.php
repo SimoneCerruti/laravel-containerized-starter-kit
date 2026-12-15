@@ -23,6 +23,7 @@ final readonly class ModuleManifest {
      * @param  array<string, string>  $require_dev
      * @param  array<string, array<string, string>>  $fragments  file => marker => code
      * @param  array<string, array<string, string>>  $replace  file => search => replacement
+     * @param  array<string, array{strict_types?: bool, use?: list<string>, set?: array<string, string>, add?: array<string, string>}>  $config  published config file => changes made to it by `ConfigPatcher`, once the `artisan` commands have run
      * @param  array<string, string>  $env  written to .env and .env.example
      * @param  array<string, string>  $env_local  written to .env only (secrets)
      * @param  list<string>  $artisan  shell commands run after the packages are installed
@@ -38,6 +39,7 @@ final readonly class ModuleManifest {
         public array $require_dev = [],
         public array $fragments = [],
         public array $replace = [],
+        public array $config = [],
         public array $env = [],
         public array $env_local = [],
         public array $artisan = [],
@@ -85,6 +87,7 @@ final readonly class ModuleManifest {
             require_dev: self::stringMap($definition['require-dev'] ?? []),
             fragments: self::resolveFragments($module_path, (array) ($definition['fragments'] ?? [])),
             replace: self::nestedStringMap($definition['replace'] ?? []),
+            config: (array) ($definition['config'] ?? []),
             env: self::stringMap($definition['env'] ?? []),
             env_local: self::stringMap($definition['env_local'] ?? []),
             artisan: self::stringList($definition['artisan'] ?? []),

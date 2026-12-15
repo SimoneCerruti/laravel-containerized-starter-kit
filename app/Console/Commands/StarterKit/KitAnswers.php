@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands\StarterKit;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -17,13 +18,21 @@ final readonly class KitAnswers {
      */
     private const array FILAMENT_PLUGIN_MODULES = ['media-library', 'permission', 'settings', 'tags', 'translatable'];
 
-    public const LICENSES = ['MIT', 'proprietary', 'Apache-2.0', 'GPL-3.0-or-later'];
+    public const array LICENSES = ['MIT', 'proprietary', 'Apache-2.0', 'GPL-3.0-or-later'];
 
-    public const APP_TYPES = ['backoffice', 'site_with_backoffice', 'site', 'api'];
+    public const array APP_TYPES = ['backoffice', 'site_with_backoffice', 'site', 'api'];
 
-    public const PERMISSIONS = ['none', 'shield', 'permission'];
+    public const array PERMISSIONS = ['none', 'shield', 'permission'];
 
-    public const TWO_FACTOR = ['none', 'optional', 'required'];
+    public const array TWO_FACTOR = ['none', 'optional', 'required'];
+
+    /**
+     * Lowercase letters and digits joined by single hyphens: the slug ends up in Docker image names, host names (the
+     * default mail domain) and the deploy gateway app name, and an underscore or an uppercase letter breaks one of them.
+     */
+    private const string APP_SLUG_PATTERN = '/^[a-z0-9]+(-[a-z0-9]+)*$/';
+
+    private const int APP_SLUG_MAX_LENGTH = 40;
 
     /**
      * @param  list<string>  $allowed_email_domains
@@ -43,6 +52,7 @@ final readonly class KitAnswers {
         public string $panel_id = 'admin',
         public array $allowed_email_domains = [],
         public bool $force_password_change = false,
+        public bool $user_invitation = false,
         public string $two_factor = 'none',
         public bool $mfa_reset = false,
         public bool $login_audit = false,
@@ -58,6 +68,8 @@ final readonly class KitAnswers {
         public bool $deploy = false,
         public bool $ai_tooling = false,
         public bool $codegraph = false,
+        public bool $mattpocock_skills = false,
+        public bool $ponytail = false,
         public string $gh_token = '',
         public string $context7_key = '',
         public bool $cloudflare = false,
@@ -66,10 +78,31 @@ final readonly class KitAnswers {
         public string $author_name = '',
         public string $author_email = '',
     ) {
+        $slug_error = self::appSlugError($this->app_slug);
+
+        if ($slug_error !== null) {
+            throw new InvalidArgumentException("The answer [app_slug] {$slug_error}");
+        }
+
         $this->assertOneOf('license', $this->license, self::LICENSES);
         $this->assertOneOf('app_type', $this->app_type, self::APP_TYPES);
         $this->assertOneOf('permissions', $this->permissions, self::PERMISSIONS);
         $this->assertOneOf('two_factor', $this->two_factor, self::TWO_FACTOR);
+    }
+
+    /**
+     * What is wrong with an application slug, as the end of a sentence about it, or null when it is valid.
+     */
+    public static function appSlugError(string $slug): ?string {
+        if (! Str::isMatch(self::APP_SLUG_PATTERN, $slug)) {
+            return 'must be lowercase letters and digits joined by single hyphens (eg my-app): it is used in Docker image names, host names and the deploy gateway app name.';
+        }
+
+        if (\strlen($slug) > self::APP_SLUG_MAX_LENGTH) {
+            return 'must have at most '.self::APP_SLUG_MAX_LENGTH.' characters (the deploy gateway limit).';
+        }
+
+        return null;
     }
 
     /**
@@ -112,22 +145,25 @@ final readonly class KitAnswers {
         $filament = $this->hasFilament();
 
         $modules = collect(['core'])
-            ->when($filament, fn ($collection) => $collection->push('filament'))
-            ->when($filament && $this->allowed_email_domains !== [], fn ($collection) => $collection->push('email-domain'))
-            ->when($filament && $this->force_password_change, fn ($collection) => $collection->push('force-password-change'))
-            ->when($filament && $this->two_factor !== 'none', fn ($collection) => $collection->push('filament-mfa'))
-            ->when($filament && $this->two_factor !== 'none' && $this->mfa_reset, fn ($collection) => $collection->push('mfa-reset'))
-            ->when($this->login_audit, fn ($collection) => $collection->push('login-audit'))
-            ->when($this->multilingual, fn ($collection) => $collection->push('multilingual'))
-            ->when($this->multilingual && $this->hasPublicSite() && $this->localized_routes, fn ($collection) => $collection->push('localized-routes'))
-            ->when($this->multilingual && $this->hasPublicSite() && $this->translatable, fn ($collection) => $collection->push('translatable'))
-            ->when($this->permissions !== 'none', fn ($collection) => $collection->push('permission'))
-            ->when($this->permissions === 'shield' && $filament, fn ($collection) => $collection->push('shield'))
-            ->when($this->socialite_providers !== [], fn ($collection) => $collection->push('socialite'))
-            ->when($this->deploy, fn ($collection) => $collection->push('deploy'))
-            ->when($this->ai_tooling, fn ($collection) => $collection->push('ai-tooling'))
-            ->when($this->ai_tooling && $this->codegraph, fn ($collection) => $collection->push('codegraph'))
-            ->when($this->cloudflare, fn ($collection) => $collection->push('cloudflare'))
+            ->when($filament, fn (Collection $collection) => $collection->push('filament'))
+            ->when($filament && $this->allowed_email_domains !== [], fn (Collection $collection) => $collection->push('email-domain'))
+            ->when($filament && $this->force_password_change, fn (Collection $collection) => $collection->push('force-password-change'))
+            ->when($filament && $this->force_password_change && $this->user_invitation, fn (Collection $collection) => $collection->push('user-invitation'))
+            ->when($filament && $this->two_factor !== 'none', fn (Collection $collection) => $collection->push('filament-mfa'))
+            ->when($filament && $this->two_factor !== 'none' && $this->mfa_reset, fn (Collection $collection) => $collection->push('mfa-reset'))
+            ->when($this->login_audit, fn (Collection $collection) => $collection->push('login-audit'))
+            ->when($this->multilingual, fn (Collection $collection) => $collection->push('multilingual'))
+            ->when($this->multilingual && $this->hasPublicSite() && $this->localized_routes, fn (Collection $collection) => $collection->push('localized-routes'))
+            ->when($this->multilingual && $this->hasPublicSite() && $this->translatable, fn (Collection $collection) => $collection->push('translatable'))
+            ->when($this->permissions !== 'none', fn (Collection $collection) => $collection->push('permission'))
+            ->when($this->permissions === 'shield' && $filament, fn (Collection $collection) => $collection->push('shield'))
+            ->when($this->socialite_providers !== [], fn (Collection $collection) => $collection->push('socialite'))
+            ->when($this->deploy, fn (Collection $collection) => $collection->push('deploy'))
+            ->when($this->ai_tooling, fn (Collection $collection) => $collection->push('ai-tooling'))
+            ->when($this->ai_tooling && $this->codegraph, fn (Collection $collection) => $collection->push('codegraph'))
+            ->when($this->ai_tooling && $this->mattpocock_skills, fn (Collection $collection) => $collection->push('mattpocock-skills'))
+            ->when($this->ai_tooling && $this->mattpocock_skills && $this->ponytail, fn (Collection $collection) => $collection->push('ponytail'))
+            ->when($this->cloudflare, fn (Collection $collection) => $collection->push('cloudflare'))
             ->merge($this->modules);
 
         return $modules->unique()->values()->all();

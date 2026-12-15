@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
+// @kit:profile-imports
 
 /**
  * Self-service password change only: the base page's name/email fields are dropped, since profile
@@ -29,8 +30,11 @@ final class EditProfile extends BaseEditProfile {
                 $this->getCurrentPasswordFormComponent(),
                 $this->getPasswordFormComponent(),
                 $this->getPasswordConfirmationFormComponent(),
+                // @kit:profile-form-components
             ]);
     }
+
+    // @kit:profile-methods
 
     protected function getCurrentPasswordFormComponent(): Component {
         return TextInput::make('currentPassword')
@@ -73,6 +77,7 @@ final class EditProfile extends BaseEditProfile {
     /** @param array<string, mixed> $data */
     protected function handleRecordUpdate(Model $record, #[SensitiveParameter] array $data): Model {
         /** @var User $record */
+        // @kit:profile-guard
         try {
             ChangeUserPassword::run($record, (string) $data['currentPassword'], (string) $data['password']);
         } catch (ValidationException $exception) {

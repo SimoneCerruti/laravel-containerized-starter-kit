@@ -83,3 +83,23 @@ it('only injects fragments into markers that exist', function (string $module_pa
         }
     }
 })->with(fn (): array => shippedModulePaths());
+
+test('the mattpocock skills module pins the skills CLI, never installs for every agent and ships no setup files', function (): void {
+    $manifest = ModuleManifest::load(base_path('.starterkit/mattpocock-skills'));
+
+    expect($manifest->artisan)->toBe(['npx --yes skills@1.9.1 add mattpocock/skills -a codex -a claude-code -y'])
+        ->and(base_path('.starterkit/mattpocock-skills/files'))->not->toBeDirectory()
+        ->and(file_get_contents(base_path('.starterkit/mattpocock-skills/SETUP.md')))->toContain('/setup-matt-pocock-skills');
+});
+
+test('the ponytail module pins the skills CLI and installs only the skills of that repository', function (): void {
+    expect(ModuleManifest::load(base_path('.starterkit/ponytail'))->artisan)->toBe(['npx --yes skills@1.9.1 add DietrichGebert/ponytail -a codex -a claude-code -y']);
+});
+
+test('the multilingual module publishes the translation audit files from the package instead of shipping copies', function (): void {
+    $manifest = ModuleManifest::load(base_path('.starterkit/multilingual'));
+
+    expect($manifest->artisan[0])->toContain('laravel-translation-audit-config', 'laravel-translation-audit-github-workflow')
+        ->and(base_path('.starterkit/multilingual/files/config/translation-audit.php'))->not->toBeFile()
+        ->and(base_path('.starterkit/multilingual/files/.github'))->not->toBeDirectory();
+});
