@@ -151,7 +151,7 @@ ssh-keygen -t ed25519 -N "" -C "<app>-production" -f ./deploy_key_production
 ```
 
 - The **public** key (`*.pub`) goes to the server, as the fourth argument of `deploy-gateway-add-app` (step 3).
-- The **private** key (the file with no extension, `-----BEGIN OPENSSH PRIVATE KEY-----` … `-----END …`) is the secret. Copy it whole, including the first and last line and the final newline:
+- The **private** key (the file with no extension, from its `BEGIN OPENSSH PRIVATE KEY` line to its `END` line) is the secret. Copy it whole, including the first and last line and the final newline:
 
   ```bash
   gh secret set DEPLOY_SSH_KEY_STAGING < ./deploy_key_staging
@@ -213,7 +213,7 @@ The *Release* and *Hotfix* workflows push commits, tags and branches to the prot
    - **Metadata**: *Read-only* (selected automatically).
 4. **Where can this GitHub App be installed?**: *Only on this account*. Click *Create GitHub App*.
 5. On the app page, copy the **App ID** (a number, near the top): that is the `RELEASE_APP_ID` secret. It is not the *Client ID*.
-6. At the bottom of the same page, *Private keys → Generate a private key*. A `.pem` file is downloaded: this is `RELEASE_APP_PRIVATE_KEY`. Set it from the file, with the `-----BEGIN … PRIVATE KEY-----` lines included:
+6. At the bottom of the same page, *Private keys → Generate a private key*. A `.pem` file is downloaded: this is `RELEASE_APP_PRIVATE_KEY`. Set it from the file, with its `BEGIN … PRIVATE KEY` and `END` lines included:
 
    ```bash
    gh secret set RELEASE_APP_PRIVATE_KEY < ~/Downloads/<app-name>.<date>.private-key.pem
