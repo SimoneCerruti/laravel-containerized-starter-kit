@@ -20,6 +20,7 @@ on:
       - "composer.lock"
       - "package-lock.json"
       - ".github/workflows/container-scan.yml"
+      # @kit:container-scan-pr-paths
   push:
     branches: [main]
     paths:
@@ -27,6 +28,7 @@ on:
       - "composer.lock"
       - "package-lock.json"
       - ".github/workflows/container-scan.yml"
+      # @kit:container-scan-push-paths
   schedule:
     - cron: "0 6 * * 1" # weekly, Monday 06:00 UTC — the image can go stale with no code change
   workflow_dispatch:
@@ -105,6 +107,8 @@ jobs:
         run: |
           docker buildx prune --all --force
           df -h /
+
+      # @kit:container-scan-image-checks
 
       - name: Database cache key
         id: db

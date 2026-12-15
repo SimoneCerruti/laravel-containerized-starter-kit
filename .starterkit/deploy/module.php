@@ -30,6 +30,11 @@ return [
         '.github/workflows/pr-checks.yml' => [
             'pr-checks-steps' => 'fragments/pr-checks-steps.yml',
         ],
+        '.github/workflows/container-scan.yml' => [
+            'container-scan-pr-paths' => '- ".github/scripts/check-image.sh"',
+            'container-scan-push-paths' => '- ".github/scripts/check-image.sh"',
+            'container-scan-image-checks' => 'fragments/container-scan-image-checks.yml',
+        ],
         '.dockerignore' => [
             'dockerignore' => "/deploy\n/CHANGELOG.md",
         ],

@@ -63,7 +63,7 @@ PHP);
             'tia-baseline.yml' => "on:\n  push:\n    branches: [main]\n",
             'secret-scan.yml' => "on:\n  push:\n    branches: [main]\n",
             'dependency-audit.yml' => "on:\n  push:\n    branches: [main]\n",
-            'container-scan.yml' => "on:\n  push:\n    branches: [main]\n",
+            'container-scan.yml' => "on:\n  pull_request:\n    paths:\n      # @kit:container-scan-pr-paths\n  push:\n    branches: [main]\n    paths:\n      # @kit:container-scan-push-paths\njobs:\n  steps:\n    # @kit:container-scan-image-checks\n",
             'tests.yml' => "# tia-baseline.yml already runs the suite on every push to main.\n",
         ];
         $files = [
@@ -95,6 +95,33 @@ PHP);
             expect(file_get_contents($without_deploy.$path))->toContain('main')->not->toContain('staging')
                 ->and(file_get_contents($with_deploy.$path))->toContain('staging')->not->toContain('main');
         }
+    });
+
+    test('runs the image checks in the container scan only when the deploy module, which ships them, is active', function (): void {
+        $workflows = ['container-scan', 'pr-checks', 'tia-baseline', 'secret-scan', 'dependency-audit', 'tests'];
+        $install = function (bool $deploy) use ($workflows): string {
+            $project = createProjectFixture(['.dockerignore' => "# @kit:dockerignore\n"]);
+
+            foreach ($workflows as $workflow) {
+                copyRepositoryFileToProject($project, ".starterkit/core/files/.github/workflows/{$workflow}.yml");
+            }
+
+            if ($deploy) {
+                copyShippedModuleToProject($project, 'deploy');
+            }
+
+            (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => $deploy]));
+
+            return (string) file_get_contents($project.'/.github/workflows/container-scan.yml');
+        };
+
+        $without_deploy = $install(false);
+        $with_deploy = $install(true);
+
+        expect($without_deploy)->not->toContain('check-image.sh')->not->toContain('@kit:')
+            ->and($with_deploy)->not->toContain('@kit:')
+            ->and(substr_count($with_deploy, '      - ".github/scripts/check-image.sh"'))->toBe(2)
+            ->and($with_deploy)->toContain("      - name: Check the image\n        run: bash .github/scripts/check-image.sh my-app:scan deploy/compose.yml\n");
     });
 
     test('composes SETUP.md from the active modules and their variants when asked', function (): void {
