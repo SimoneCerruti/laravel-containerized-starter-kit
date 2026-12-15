@@ -108,7 +108,7 @@ test('the mattpocock skills module pins the skills CLI, never installs for every
 
     expect($manifest->artisan)->toBe(['npx --yes skills@1.9.1 add mattpocock/skills -a codex -a claude-code -y'])
         ->and(base_path('.starterkit/mattpocock-skills/files'))->not->toBeDirectory()
-        ->and(file_get_contents(base_path('.starterkit/mattpocock-skills/SETUP.md')))->toContain('/setup-matt-pocock-skills');
+        ->and(file_get_contents(base_path('.starterkit/mattpocock-skills/SETUP.md')))->toContain('/setup-matt-pocock-skills', 'built-in `/code-review`', 'skills@1.9.1 remove code-review');
 });
 
 test('the ponytail module pins the skills CLI and installs only the skills of that repository', function (): void {
