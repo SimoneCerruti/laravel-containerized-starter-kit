@@ -7,7 +7,7 @@ on:
   # Pull requests are audited by pr-checks.yml. `composer audit --locked` and `npm audit` only read the lock
   # files: nothing else can change the result.
   push:
-    branches: [main]
+    branches: [__KIT_DEFAULT_BRANCH__]
     paths:
       - "composer.json"
       - "composer.lock"

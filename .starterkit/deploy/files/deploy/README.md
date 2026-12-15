@@ -151,7 +151,7 @@ ssh-keygen -t ed25519 -N "" -C "<app>-production" -f ./deploy_key_production
 ```
 
 - The **public** key (`*.pub`) goes to the server, as the fourth argument of `deploy-gateway-add-app` (step 3).
-- The **private** key (the file with no extension, `-----BEGIN OPENSSH PRIVATE KEY-----` … `-----END …`) is the secret. Copy it whole, including the first and last line and the final newline:
+- The **private** key (the file with no extension, from its `BEGIN OPENSSH PRIVATE KEY` line to its `END` line) is the secret. Copy it whole, including the first and last line and the final newline:
 
   ```bash
   gh secret set DEPLOY_SSH_KEY_STAGING < ./deploy_key_staging
@@ -192,7 +192,7 @@ Two different access tokens of the same account. Create each one at *Account set
 
 | Token | Suggested description | Access permissions | Used by |
 | --- | --- | --- | --- |
-| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image and the layer cache (`_image.yml`, `container-scan.yml` on `main`) |
+| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image and the layer cache (`_image.yml`, `container-scan.yml` on `staging`) |
 | `DOCKERHUB_PULL_TOKEN` | `<app> server pull` | **Read-only** | The server, only during `pull`; `container-scan.yml` on pull requests, to read the layer cache |
 
 The token is shown **once**, when you create it: copy it straight into the secret (`gh secret set DOCKERHUB_TOKEN`, paste, Enter). Never use the account password, and never reuse the read-write token as the pull token: the whole point is that the server can never publish. If a token leaks, delete it in the same page and create a new one.
@@ -213,7 +213,7 @@ The *Release* and *Hotfix* workflows push commits, tags and branches to the prot
    - **Metadata**: *Read-only* (selected automatically).
 4. **Where can this GitHub App be installed?**: *Only on this account*. Click *Create GitHub App*.
 5. On the app page, copy the **App ID** (a number, near the top): that is the `RELEASE_APP_ID` secret. It is not the *Client ID*.
-6. At the bottom of the same page, *Private keys → Generate a private key*. A `.pem` file is downloaded: this is `RELEASE_APP_PRIVATE_KEY`. Set it from the file, with the `-----BEGIN … PRIVATE KEY-----` lines included:
+6. At the bottom of the same page, *Private keys → Generate a private key*. A `.pem` file is downloaded: this is `RELEASE_APP_PRIVATE_KEY`. Set it from the file, with its `BEGIN … PRIVATE KEY` and `END` lines included:
 
    ```bash
    gh secret set RELEASE_APP_PRIVATE_KEY < ~/Downloads/<app-name>.<date>.private-key.pem
@@ -293,15 +293,15 @@ GitHub bills each job rounded up to the whole minute, so the triggers aim at one
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | `tests.yml` | Pull requests not only about docs or other workflows | Pest with TIA: only the tests affected by the PR run, against the graph recorded by `tia-baseline.yml`. |
-| `tia-baseline.yml` | Push to `main` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
-| `container-scan.yml` | Pull requests and pushes to `main` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `main`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
+| `tia-baseline.yml` | Push to `staging` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
+| `container-scan.yml` | Pull requests and pushes to `staging` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `staging`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
 | `pr-checks.yml` | Every pull request | One job, so GitHub bills one minute instead of one per check: gitleaks, `composer audit` / `npm audit` (only when a manifest or lock file changes, warn only), Pint with a `style:` commit (only when PHP files change), the changelog check, the PRs-to-production rule and the compose policy. Every step runs even if an earlier one failed. Always on GitHub-hosted runners. |
 | `secret-scan.yml`, `dependency-audit.yml` | Pushes to the default branch and weekly | The full-history gitleaks scan and the audits, which also catch advisories published without any code change. |
 | `style-audit.yml`, `mutation.yml` | Weekly, manual | Full-repo Pint, mutation score. |
 
-Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `main`, and for the few minutes in which the baseline of a lock file change merged into `main` is still running. Otherwise Pest prints `affected` or `replayed`.
+Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `staging`, and for the few minutes in which the baseline of a lock file change merged into `staging` is still running. Otherwise Pest prints `affected` or `replayed`.
 
-Caches: only `tia-baseline.yml` (Composer, npm, Playwright) and `container-scan.yml` on `main` (vulnerability databases, one entry a week) save Actions caches; every other run only restores them, so the 10 GB repository limit is not filled by per-PR copies. Check the usage with `gh api repos/{owner}/{repo}/actions/cache/usage`.
+Caches: only `tia-baseline.yml` (Composer, npm, Playwright) and `container-scan.yml` on `staging` (vulnerability databases, one entry a week) save Actions caches; every other run only restores them, so the 10 GB repository limit is not filled by per-PR copies. Check the usage with `gh api repos/{owner}/{repo}/actions/cache/usage`.
 
 ## First start
 
@@ -438,7 +438,7 @@ Migrations run **before** the rollout and never in the entrypoint: if a migratio
 | Workers during rollout | Stop workers and cron in the old container → `docker rollout` → if it fails, restart them in the old one. | docker-rollout keeps two containers side by side: without the stop every job and cron would run twice. 30–60 s without workers is the better trade. |
 | `optimize` | In the entrypoint, only when `APP_ENV` is not `local`, **before** the migrations, with `--except=laravel-data`; `data:cache-structures` runs right after, non-blocking. | `config:cache` depends on the `.env`, so it cannot run at build time (the same image runs in several environments). After a crash or a reboot the container repairs itself. On an empty database (first deploy, recreated volume, `db:wipe`) there is no `cache` table yet and laravel-data's step, which writes to `CACHE_STORE=database`, would abort the start with `relation "cache" does not exist`. `CACHE_STORE=array` is not used for the whole command because `config:cache` would bake it into the cached config. |
 | Image content | The runtime image has no frontend sources or tooling (`package.json`, `vite.config.js`, `resources/js`, `resources/css`), AI tooling, `SETUP.md`, `renovate.json` or nginx's placeholder page. It keeps `resources/views` and `lang`. | Smaller attack surface and image. `.dockerignore` drops what no stage needs; the `code` stage of the Dockerfile drops what only the `assets` stage needs, so it is in no layer of the final image. |
-| Image check | `_image.yml` runs `.github/scripts/check-image.sh` on every image: mode and owner of `/var/www/html`, nothing writable by `www-data` outside `storage/` and `bootstrap/cache/`, the files above absent, and a start on an empty database (no migrations, `CACHE_STORE=database`). | These broke on the first staging deploy and are invisible to the unit tests. The pipeline fails before the deploy. Run it locally with `bash .github/scripts/check-image.sh <image> deploy/compose.yml`. |
+| Image check | `_image.yml` runs `.github/scripts/check-image.sh` on every image: mode and owner of `/var/www/html`, nothing writable by `www-data` outside `storage/` and `bootstrap/cache/`, the files above absent, every PHP extension loading with no build toolchain (compiler, `-dev` packages) left in the image, and a start on an empty database (no migrations, `CACHE_STORE=database`). | These broke on the first staging deploy and are invisible to the unit tests. The pipeline fails before the deploy, and `container-scan.yml` runs the same script on every pull request that touches the Dockerfile. Run it locally with `bash .github/scripts/check-image.sh <image> deploy/compose.yml`. |
 | User | supervisord runs as root, the app processes as `www-data`. The code is owned by root and read-only for `www-data`. | A compromised app cannot modify `vendor/` to get itself executed as root at the next restart. Only `storage/`, `bootstrap/cache/` and `/var/www/.cache` are writable. The base `php` image makes `/var/www/html` `1777` (`www-data`): the Dockerfile resets it to `root:root` `755`. |
 | Cron and logs | Cron stays (to add custom crons) and so does logrotate (14 days, gzip), the only rotation: rotated copies go to `storage/logs/old/` and Supervisor does not rotate. | One configurable scheduler; plain `daily` covered only `laravel.log`. |
 | Healthcheck | `healthcheck.sh` (supervisor processes + `curl /up`) plus the listener that makes `/up` fail when the DB does not answer. `STOPPED` workers and cron are tolerated. | Without that tolerance Traefik would drop the old container during the rollout. `/up` already covers nginx → php-fpm → Laravel, so no separate FPM check is needed. |

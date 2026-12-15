@@ -6,7 +6,7 @@ name: TIA baseline
 #
 # Pest downloads the latest successful run of this workflow, whatever its commit, and discards it (fresh
 # graph, full suite) when composer.lock, package-lock.json, phpunit.xml or the Vite config differ from the
-# PR. So every push to main that is not docs-only records a new one, lock file changes included.
+# PR. So every push to __KIT_DEFAULT_BRANCH__ that is not docs-only records a new one, lock file changes included.
 # A burst of merges never cancels the run in progress, which still yields a usable baseline: the merges
 # that land meanwhile wait as one single queued run, for the newest commit (GitHub keeps one pending run per
 # concurrency group and cancels the older pending ones before they start).
@@ -15,7 +15,7 @@ name: TIA baseline
 
 on:
   push:
-    branches: [main]
+    branches: [__KIT_DEFAULT_BRANCH__]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -98,8 +98,8 @@ jobs:
         with:
           node-version: 24
 
-      # This workflow (main) is the only one that saves these caches: every branch can restore an entry of
-      # main, while an entry saved on a PR ref serves that PR alone. The save steps follow the suite.
+      # This workflow (__KIT_DEFAULT_BRANCH__) is the only one that saves these caches: every branch can restore an entry of
+      # __KIT_DEFAULT_BRANCH__, while an entry saved on a PR ref serves that PR alone. The save steps follow the suite.
       - name: Restore Composer cache
         id: composer_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

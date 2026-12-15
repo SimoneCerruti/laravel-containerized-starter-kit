@@ -46,7 +46,68 @@ return [
                 ],
                 'tests/App/Filament/Pages/EditProfileTest.php' => [
                     'profile-test-prepare' => "test()->markTestSkipped('With MFA the password change also needs a valid code: see the MFA test below.');",
-                    'profile-tests' => "it('refuses a password change from a user who has not set up MFA', function (): void {\n    \$user = User::factory()->withInitialPassword()->withoutMfa()->create();\n    actingAs(\$user);\n\n    livewire(EditProfile::class)\n        ->fillForm([\n            'currentPassword' => 'password',\n            'password' => 'Str0ng-Test-Passw0rd!',\n            'passwordConfirmation' => 'Str0ng-Test-Passw0rd!',\n        ])\n        ->call('save')\n        ->assertHasFormErrors(['currentPassword']);\n\n    expect(Hash::check('Str0ng-Test-Passw0rd!', \$user->refresh()->password))->toBeFalse()\n        ->and(\$user->password_changed_at)->toBeNull();\n});",
+                    'profile-test-imports' => 'use Filament\\Auth\\MultiFactor\\App\\AppAuthentication;',
+                    'profile-tests' => <<<'PHP'
+it('changes the password with a valid MFA code', function (): void {
+    $app_authentication = AppAuthentication::make();
+    $user = User::factory()->withInitialPassword()->withoutMfa()->create([
+        'app_authentication_secret' => $app_authentication->generateSecret(),
+    ]);
+    actingAs($user);
+
+    expect($user->password_changed_at)->toBeNull();
+
+    livewire(EditProfile::class)
+        ->fillForm([
+            'currentPassword' => 'password',
+            'password' => 'Str0ng-Test-Passw0rd!',
+            'passwordConfirmation' => 'Str0ng-Test-Passw0rd!',
+            'app' => ['code' => $app_authentication->getCurrentCode($user)],
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(Hash::check('Str0ng-Test-Passw0rd!', $user->refresh()->password))->toBeTrue()
+        ->and($user->password_changed_at)->not->toBeNull();
+});
+
+it('refuses a password change with a wrong MFA code', function (): void {
+    $user = User::factory()->withInitialPassword()->withoutMfa()->create([
+        'app_authentication_secret' => AppAuthentication::make()->generateSecret(),
+    ]);
+    actingAs($user);
+
+    livewire(EditProfile::class)
+        ->fillForm([
+            'currentPassword' => 'password',
+            'password' => 'Str0ng-Test-Passw0rd!',
+            'passwordConfirmation' => 'Str0ng-Test-Passw0rd!',
+            'app' => ['code' => '000000'],
+        ])
+        ->call('save')
+        ->assertHasFormErrors();
+
+    expect(Hash::check('Str0ng-Test-Passw0rd!', $user->refresh()->password))->toBeFalse()
+        ->and($user->password_changed_at)->toBeNull();
+});
+
+it('refuses a password change from a user who has not set up MFA', function (): void {
+    $user = User::factory()->withInitialPassword()->withoutMfa()->create();
+    actingAs($user);
+
+    livewire(EditProfile::class)
+        ->fillForm([
+            'currentPassword' => 'password',
+            'password' => 'Str0ng-Test-Passw0rd!',
+            'passwordConfirmation' => 'Str0ng-Test-Passw0rd!',
+        ])
+        ->call('save')
+        ->assertHasFormErrors(['currentPassword']);
+
+    expect(Hash::check('Str0ng-Test-Passw0rd!', $user->refresh()->password))->toBeFalse()
+        ->and($user->password_changed_at)->toBeNull();
+});
+PHP,
                 ],
             ],
         ],

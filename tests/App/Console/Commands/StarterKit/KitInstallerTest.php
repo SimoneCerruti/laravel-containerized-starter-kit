@@ -6,13 +6,11 @@ use App\Console\Commands\StarterKit\KitAnswers;
 use App\Console\Commands\StarterKit\KitInstaller;
 use Illuminate\Support\Facades\Process;
 
-use function Safe\copy;
 use function Safe\file_get_contents;
 use function Safe\file_put_contents;
 use function Safe\fileperms;
 use function Safe\json_decode;
 use function Safe\json_encode;
-use function Safe\mkdir;
 
 require_once __DIR__.'/ProjectFixture.php';
 
@@ -58,43 +56,86 @@ PHP);
         Process::assertRan(fn ($process): bool => $process->command === ['composer', 'remove', 'nikic/php-parser', '--dev', '--no-interaction', '--no-scripts']);
     });
 
-    test('moves the core workflows from main to staging only when the deploy module is active', function (): void {
-        $workflows = [
-            'tia-baseline.yml' => "on:\n  push:\n    branches: [main]\n",
-            'secret-scan.yml' => "on:\n  push:\n    branches: [main]\n",
-            'dependency-audit.yml' => "on:\n  push:\n    branches: [main]\n",
-            'container-scan.yml' => "on:\n  push:\n    branches: [main]\n",
-            'tests.yml' => "# tia-baseline.yml already runs the suite on every push to main.\n",
-        ];
-        $files = [
-            '.starterkit/core/files/.github/workflows/pr-checks.yml' => "steps:\n  - run: first\n  # @kit:pr-checks-steps\n",
-        ];
+    test('writes the default branch into every core workflow: staging with the deploy module, main otherwise', function (): void {
+        $workflows = ['tia-baseline', 'secret-scan', 'dependency-audit', 'container-scan', 'tests', 'pr-checks'];
+        $install = function (bool $deploy) use ($workflows): array {
+            $project = createProjectFixture(['.dockerignore' => "# @kit:dockerignore\n"]);
 
-        foreach ($workflows as $name => $contents) {
-            $files[".starterkit/core/files/.github/workflows/{$name}"] = $contents;
+            foreach ($workflows as $workflow) {
+                copyRepositoryFileToProject($project, ".starterkit/core/files/.github/workflows/{$workflow}.yml");
+            }
+
+            if ($deploy) {
+                copyShippedModuleToProject($project, 'deploy');
+            }
+
+            (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => $deploy]));
+
+            return collect($workflows)->mapWithKeys(fn (string $workflow): array => [$workflow => (string) file_get_contents("{$project}/.github/workflows/{$workflow}.yml")])->all();
+        };
+
+        $without_deploy = $install(false);
+        $with_deploy = $install(true);
+
+        expect($without_deploy['pr-checks'])->not->toContain('Changelog (only the Unreleased section changes)')
+            ->and($with_deploy['pr-checks'])->toContain('Changelog (only the Unreleased section changes)')
+            ->and($without_deploy['container-scan'])->toContain("IS_DEFAULT_BRANCH: \${{ github.ref == 'refs/heads/main' }}")
+            ->and($with_deploy['container-scan'])->toContain("IS_DEFAULT_BRANCH: \${{ github.ref == 'refs/heads/staging' }}");
+
+        foreach (['tia-baseline', 'secret-scan', 'dependency-audit', 'container-scan', 'tests'] as $workflow) {
+            expect($without_deploy[$workflow])->toMatch('/\bmain\b/')->not->toContain('staging')->not->toContain('__KIT_')
+                ->and($with_deploy[$workflow])->toContain('staging')->not->toMatch('/\bmain\b/')->not->toContain('__KIT_');
         }
+    });
 
-        $without_deploy = createProjectFixture($files);
-        (new KitInstaller($without_deploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api']));
+    test('runs the image checks in the container scan only when the deploy module, which ships them, is active', function (): void {
+        $workflows = ['container-scan', 'pr-checks', 'tia-baseline', 'secret-scan', 'dependency-audit', 'tests'];
+        $install = function (bool $deploy) use ($workflows): string {
+            $project = createProjectFixture(['.dockerignore' => "# @kit:dockerignore\n"]);
 
-        $with_deploy = createProjectFixture([...$files, '.dockerignore' => "# @kit:dockerignore\n"]);
-        mkdir($with_deploy.'/.starterkit/deploy', 0755, true);
-        mkdir($with_deploy.'/.starterkit/deploy/fragments', 0755, true);
-        copy(base_path('.starterkit/deploy/module.php'), $with_deploy.'/.starterkit/deploy/module.php');
-        copy(base_path('.starterkit/deploy/fragments/pr-checks-steps.yml'), $with_deploy.'/.starterkit/deploy/fragments/pr-checks-steps.yml');
-        (new KitInstaller($with_deploy))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => true]));
+            foreach ($workflows as $workflow) {
+                copyRepositoryFileToProject($project, ".starterkit/core/files/.github/workflows/{$workflow}.yml");
+            }
 
-        $pr_checks = '/.github/workflows/pr-checks.yml';
+            if ($deploy) {
+                copyShippedModuleToProject($project, 'deploy');
+            }
 
-        expect(file_get_contents($without_deploy.$pr_checks))->toBe("steps:\n  - run: first\n")
-            ->and(file_get_contents($with_deploy.$pr_checks))->toContain("  - name: Changelog (only the Unreleased section changes)\n")->not->toContain('@kit:');
+            (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => $deploy]));
 
-        foreach (array_keys($workflows) as $name) {
-            $path = "/.github/workflows/{$name}";
+            return (string) file_get_contents($project.'/.github/workflows/container-scan.yml');
+        };
 
-            expect(file_get_contents($without_deploy.$path))->toContain('main')->not->toContain('staging')
-                ->and(file_get_contents($with_deploy.$path))->toContain('staging')->not->toContain('main');
-        }
+        $without_deploy = $install(false);
+        $with_deploy = $install(true);
+
+        expect($without_deploy)->not->toContain('check-image.sh')->not->toContain('@kit:')
+            ->and($with_deploy)->not->toContain('@kit:')
+            ->and(substr_count($with_deploy, '      - ".github/scripts/check-image.sh"'))->toBe(2)
+            ->and($with_deploy)->toContain("      - name: Check the image\n        run: bash .github/scripts/check-image.sh my-app:scan deploy/compose.yml\n");
+    });
+
+    test('writes the default branch of the project into the Pest TIA configuration', function (): void {
+        $install = function (bool $deploy): string {
+            $project = createProjectFixture(['tests/Pest.php' => "<?php\n\npest()->tia()->defaultBranch('main');\n", '.dockerignore' => "# @kit:dockerignore\n"]);
+            copyRepositoryFileToProject($project, '.starterkit/core/module.php');
+            copyRepositoryFileToProject($project, '.starterkit/core/files/.github/workflows/pr-checks.yml');
+
+            if ($deploy) {
+                copyShippedModuleToProject($project, 'deploy');
+
+                foreach (['container-scan', 'tia-baseline', 'secret-scan', 'dependency-audit', 'tests'] as $workflow) {
+                    copyRepositoryFileToProject($project, ".starterkit/core/files/.github/workflows/{$workflow}.yml");
+                }
+            }
+
+            (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => $deploy]));
+
+            return (string) file_get_contents($project.'/tests/Pest.php');
+        };
+
+        expect($install(false))->toContain("defaultBranch('main')")
+            ->and($install(true))->toContain("defaultBranch('staging')")->not->toContain('main');
     });
 
     test('composes SETUP.md from the active modules and their variants when asked', function (): void {

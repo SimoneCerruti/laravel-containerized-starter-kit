@@ -11,18 +11,11 @@ RUN apt-get update && \
     openssl \
     supervisor \
     cron \
-    libpq-dev \
-    libicu-dev \
-    libzip-dev \
     unzip \
     bash \
     logrotate \
     gettext-base \
     gnupg \
-    libfreetype6-dev \
-    libjpeg62-turbo-dev \
-    libpng-dev \
-    libwebp-dev \
     jpegoptim \
     optipng \
     pngquant \
@@ -42,8 +35,26 @@ RUN install -d -m 0755 /etc/apt/keyrings && \
     apt-get install -y --no-install-recommends postgresql-client-19 && \
     apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp && \
-    docker-php-ext-install pdo_pgsql intl zip exif gd bcmath sockets
+# The -dev headers and the compiler (the php image's PHPIZE_DEPS) only build the extensions: purged in
+# the same layer, keeping the shared libraries the extensions link to. web-local installs them again.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    libpq-dev \
+    libicu-dev \
+    libzip-dev \
+    libfreetype6-dev \
+    libjpeg62-turbo-dev \
+    libpng-dev \
+    libwebp-dev && \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp && \
+    docker-php-ext-install pdo_pgsql intl zip exif gd bcmath sockets && \
+    find /usr/local -type f -executable -exec ldd '{}' ';' \
+        | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
+        | sort -u | xargs -r dpkg-query --search | awk 'sub(":$", "", $1) { print $1 }' | sort -u | xargs -r apt-mark manual && \
+    apt-get purge -y --auto-remove \
+    libpq-dev libicu-dev libzip-dev libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    autoconf dpkg-dev g++ gcc libc6-dev make pkg-config re2c && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 COPY --from=composer:2.10 /usr/bin/composer /usr/bin/composer
 
@@ -192,9 +203,9 @@ FROM web-common AS web-local
 ARG WWWUID=1000
 ARG WWWGID=1000
 
-# Dev system deps + pcntl
+# Dev system deps + pcntl (PHPIZE_DEPS: the compiler the base stage purged, for pecl below)
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends git ssh xclip ca-certificates curl gnupg jq fd-find && \
+    apt-get install -y --no-install-recommends $PHPIZE_DEPS git ssh xclip ca-certificates curl gnupg jq fd-find && \
     docker-php-ext-install pcntl && \
     ln -sf "$(command -v fdfind)" /usr/local/bin/fd && \
     apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*

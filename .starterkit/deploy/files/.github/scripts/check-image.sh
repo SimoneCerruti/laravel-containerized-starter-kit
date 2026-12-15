@@ -6,7 +6,8 @@
 #    writable. The base php image makes /var/www/html 1777 and a careless chown can reopen it.
 # 2. Content: nothing that is only needed to build the image or to develop (AI tooling, frontend sources,
 #    docs, nginx's placeholder page) is in it, and what the app needs at runtime (views, compiled assets) is.
-# 3. First start: the entrypoint builds the caches before any migration runs, so on a new or wiped database
+# 3. Runtime: every PHP extension loads, and the build toolchain (compiler, -dev headers) is not shipped.
+# 4. First start: the entrypoint builds the caches before any migration runs, so on a new or wiped database
 #    (no `cache` table) that step must still succeed and must not bake a different cache store in the config.
 #
 # Runs on a CI runner with Docker, from the root of the repository.
@@ -61,6 +62,23 @@ required=(resources/views public/build/manifest.json artisan vendor/autoload.php
 [[ -d lang ]] && required+=(lang)
 for path in "${required[@]}"; do
     in_image "test -e /var/www/html/$path" || fail "$path is missing from the image"
+done
+
+echo "==> Runtime"
+
+# The base stage purges the -dev packages and the compiler: a shared library purged with them makes PHP
+# skip the extension with a startup warning, not an error.
+modules=$(in_image 'php -d display_startup_errors=1 -m 2>&1')
+if grep -qi 'warning' <<< "$modules"; then
+    fail "PHP starts with warnings:"$'\n'"$modules"
+fi
+for extension in pdo_pgsql intl zip exif gd bcmath sockets; do
+    grep -qx "$extension" <<< "$modules" || fail "PHP extension $extension is not loaded"
+done
+for package in gcc libc6-dev linux-libc-dev libpq-dev libicu-dev; do
+    if in_image "dpkg -s $package > /dev/null 2>&1"; then
+        fail "$package is a build dependency and must not be in the image"
+    fi
 done
 
 echo "==> First start on an empty database"

@@ -1,0 +1,3 @@
+# The same checks as the deploy (_image.yml), so a Dockerfile change fails on its pull request
+- name: Check the image
+  run: bash .github/scripts/check-image.sh __KIT_APP_SLUG__:scan deploy/compose.yml

@@ -9,12 +9,21 @@ declare(strict_types=1);
  * `php artisan translation:audit` (simonecerruti/laravel-translation-audit) reports the missing translations,
  * detecting the supported locales from the files in `lang/`. Its config and GitHub workflow are published by the
  * package at install time instead of being copied here, so they always are the ones of the installed version. The
- * only change is the PHP version of the workflow: the package defaults to an older one, the app requires this one.
+ * only change to the workflow is its PHP version: the package defaults to an older one, the app requires this one.
+ * The translation keys are English phrases, so `lang/en.json` stays empty: the audit leaves `en` out of the missing
+ * translations (`ignore_locales`), or it would report every key.
  */
 return [
     'artisan' => [
         'php artisan vendor:publish --tag=laravel-translation-audit-config --tag=laravel-translation-audit-github-workflow --no-interaction',
         "sed -i -E \"s/(php-version: )'[0-9.]+'/\\1'8.5'/\" .github/workflows/audit-translations.yml",
+    ],
+    'config' => [
+        'config/translation-audit.php' => [
+            'set' => [
+                'ignore_locales' => "['en' => 'missing']",
+            ],
+        ],
     ],
     'require-dev' => [
         'laravel-lang/common' => '^6.7',

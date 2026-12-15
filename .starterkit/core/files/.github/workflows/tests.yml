@@ -24,7 +24,7 @@ on:
       - ".github/workflows/style-audit.yml"
   workflow_dispatch:
 
-# No push trigger: tia-baseline.yml already runs the full suite on every push to main.
+# No push trigger: tia-baseline.yml already runs the full suite on every push to __KIT_DEFAULT_BRANCH__.
 
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}
@@ -92,7 +92,7 @@ jobs:
         with:
           node-version: 24
 
-      # Only tia-baseline.yml (main) saves these caches: entries saved on a PR ref can be restored by that
+      # Only tia-baseline.yml (__KIT_DEFAULT_BRANCH__) saves these caches: entries saved on a PR ref can be restored by that
       # PR alone, and they would push the shared ones out of the 10 GB Actions cache.
       - name: Restore Composer cache
         id: composer_cache
