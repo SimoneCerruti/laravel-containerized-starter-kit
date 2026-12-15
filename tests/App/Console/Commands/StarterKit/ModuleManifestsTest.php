@@ -122,3 +122,15 @@ test('the multilingual module publishes the translation audit files from the pac
         ->and(base_path('.starterkit/multilingual/files/config/translation-audit.php'))->not->toBeFile()
         ->and(base_path('.starterkit/multilingual/files/.github'))->not->toBeDirectory();
 });
+
+test('the force-password-change module tests the password change with a valid and a wrong MFA code only when filament-mfa is active', function (): void {
+    $path = base_path('.starterkit/force-password-change');
+    $target = 'tests/App/Filament/Pages/EditProfileTest.php';
+
+    $with_mfa = ModuleManifest::load($path, [], ['filament-mfa'])->fragments[$target];
+    $without_mfa = ModuleManifest::load($path)->fragments[$target] ?? [];
+
+    expect($with_mfa['profile-test-imports'])->toBe('use Filament\Auth\MultiFactor\App\AppAuthentication;')
+        ->and($with_mfa['profile-tests'])->toContain("it('changes the password with a valid MFA code'", "it('refuses a password change with a wrong MFA code'", "it('refuses a password change from a user who has not set up MFA'")
+        ->and($without_mfa)->toBe([]);
+});

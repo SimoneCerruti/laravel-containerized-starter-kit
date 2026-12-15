@@ -6,6 +6,7 @@ use App\Filament\Pages\EditProfile;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
+// @kit:profile-test-imports
 
 use function Pest\Laravel\actingAs;
 use function Pest\Livewire\livewire;
