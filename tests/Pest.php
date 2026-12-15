@@ -46,6 +46,8 @@ pest()->extend(TestCase::class)
         Str::createUuidsNormally();
     });
 
+pest()->tia()->defaultBranch('main');
+
 pest()->in('Browser')
     ->beforeAll(function (): void {
         $manifest = dirname(__DIR__).'/public/build/manifest.json';

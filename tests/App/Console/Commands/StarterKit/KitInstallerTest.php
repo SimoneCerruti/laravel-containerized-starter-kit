@@ -124,6 +124,29 @@ PHP);
             ->and($with_deploy)->toContain("      - name: Check the image\n        run: bash .github/scripts/check-image.sh my-app:scan deploy/compose.yml\n");
     });
 
+    test('writes the default branch of the project into the Pest TIA configuration', function (): void {
+        $install = function (bool $deploy): string {
+            $project = createProjectFixture(['tests/Pest.php' => "<?php\n\npest()->tia()->defaultBranch('main');\n", '.dockerignore' => "# @kit:dockerignore\n"]);
+            copyRepositoryFileToProject($project, '.starterkit/core/module.php');
+            copyRepositoryFileToProject($project, '.starterkit/core/files/.github/workflows/pr-checks.yml');
+
+            if ($deploy) {
+                copyShippedModuleToProject($project, 'deploy');
+
+                foreach (['container-scan', 'tia-baseline', 'secret-scan', 'dependency-audit', 'tests'] as $workflow) {
+                    copyRepositoryFileToProject($project, ".starterkit/core/files/.github/workflows/{$workflow}.yml");
+                }
+            }
+
+            (new KitInstaller($project))->install(KitAnswers::fromArray(['app_name' => 'My App', 'app_type' => 'api', 'deploy' => $deploy]));
+
+            return (string) file_get_contents($project.'/tests/Pest.php');
+        };
+
+        expect($install(false))->toContain("defaultBranch('main')")
+            ->and($install(true))->toContain("defaultBranch('staging')")->not->toContain('main');
+    });
+
     test('composes SETUP.md from the active modules and their variants when asked', function (): void {
         $project = createProjectFixture([
             '.starterkit/core/SETUP.md' => '## Core for __KIT_APP_SLUG__',

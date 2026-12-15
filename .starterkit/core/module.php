@@ -7,8 +7,13 @@ declare(strict_types=1);
  * in the project, so the module only adds its own files (GitHub workflows, issue templates,
  * the project README) and the env values that come from the answers. The base `.env.example`
  * keeps valid defaults for them, so Composer and Artisan work before the kit is installed.
+ * The kit itself works on `main`; the generated project follows its default branch, `__KIT_DEFAULT_BRANCH__`
+ * (`staging` with the deploy module, `main` otherwise), which Pest TIA needs to find its baseline.
  */
 return [
+    'replace' => [
+        'tests/Pest.php' => ["defaultBranch('main')" => "defaultBranch('__KIT_DEFAULT_BRANCH__')"],
+    ],
     'env' => [
         'APP_NAME' => '__KIT_APP_NAME__',
         'APP_URL' => 'http://localhost:__KIT_APP_PORT__',

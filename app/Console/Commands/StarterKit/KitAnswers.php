@@ -207,6 +207,7 @@ final readonly class KitAnswers {
             'KIT_FORWARD_MAILPIT_PORT' => (string) (1025 + $this->portOffset()),
             'KIT_FORWARD_MAILPIT_DASHBOARD_PORT' => (string) (8025 + $this->portOffset()),
             'KIT_APP_ACTUAL_TIMEZONE' => $this->timezone,
+            'KIT_DEFAULT_BRANCH' => $this->defaultBranch(),
             'KIT_GH_REPOSITORY' => $this->gh_repository,
             'KIT_YEAR' => (string) now()->year,
             'KIT_LICENSE_HOLDER' => $this->author_name !== '' ? $this->author_name : $this->vendor,
@@ -224,6 +225,14 @@ final readonly class KitAnswers {
             'KIT_SOCIALITE_LOGIN_URL' => $this->hasFilament() ? $home_url.'/login' : '/login',
             'KIT_SOCIALITE_HOME_URL' => $home_url,
         ];
+    }
+
+    /**
+     * The branch the workflows that run on the default branch, and Pest TIA, follow. The deploy flow has no
+     * `main`: `staging` is where every pull request lands.
+     */
+    public function defaultBranch(): string {
+        return $this->deploy ? 'staging' : 'main';
     }
 
     /**

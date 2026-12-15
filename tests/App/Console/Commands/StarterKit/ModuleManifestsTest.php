@@ -84,6 +84,25 @@ it('only injects fragments into markers that exist', function (string $module_pa
     }
 })->with(fn (): array => shippedModulePaths());
 
+it('only rewrites text that exists in the file it targets', function (string $module_path): void {
+    $manifest = ModuleManifest::load($module_path, allVariantsOf($module_path), companionModulesOf($module_path));
+
+    expect($manifest->name)->toBe(basename($module_path));
+
+    foreach ($manifest->replace as $target => $replacements) {
+        $contents = collect([dirname(__DIR__, 5).'/'.$target, ...array_map(fn (string $path): string => "{$path}/files/{$target}", shippedModulePaths())])
+            ->filter(fn (string $path): bool => is_file($path))
+            ->map(fn (string $path): string => file_get_contents($path))
+            ->implode("\n");
+
+        expect($contents)->not->toBe('', "{$target} is not shipped by the kit");
+
+        foreach (array_keys($replacements) as $search) {
+            expect($contents)->toContain($search);
+        }
+    }
+})->with(fn (): array => shippedModulePaths());
+
 test('the mattpocock skills module pins the skills CLI, never installs for every agent and ships no setup files', function (): void {
     $manifest = ModuleManifest::load(base_path('.starterkit/mattpocock-skills'));
 

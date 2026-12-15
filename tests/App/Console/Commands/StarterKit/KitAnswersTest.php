@@ -158,6 +158,11 @@ describe('placeholders', function (): void {
         ]);
     });
 
+    test('follows staging as the default branch with the deploy module and main otherwise', function (): void {
+        expect(KitAnswers::fromArray(['app_name' => 'A'])->placeholders()['KIT_DEFAULT_BRANCH'])->toBe('main')
+            ->and(KitAnswers::fromArray(['app_name' => 'A', 'deploy' => true])->placeholders()['KIT_DEFAULT_BRANCH'])->toBe('staging');
+    });
+
     test('shifts the Vite, database and Mailpit ports by the distance of the local port from 80', function (): void {
         expect(KitAnswers::fromArray(['app_name' => 'A', 'port' => 84])->placeholders())->toMatchArray([
             'KIT_APP_PORT' => '84',
