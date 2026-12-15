@@ -192,7 +192,7 @@ Two different access tokens of the same account. Create each one at *Account set
 
 | Token | Suggested description | Access permissions | Used by |
 | --- | --- | --- | --- |
-| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image and the layer cache (`_image.yml`, `container-scan.yml` on `main`) |
+| `DOCKERHUB_TOKEN` | `<app> ci push` | **Read & Write** (Read, Write, Delete is not needed) | CI, to push the image and the layer cache (`_image.yml`, `container-scan.yml` on `staging`) |
 | `DOCKERHUB_PULL_TOKEN` | `<app> server pull` | **Read-only** | The server, only during `pull`; `container-scan.yml` on pull requests, to read the layer cache |
 
 The token is shown **once**, when you create it: copy it straight into the secret (`gh secret set DOCKERHUB_TOKEN`, paste, Enter). Never use the account password, and never reuse the read-write token as the pull token: the whole point is that the server can never publish. If a token leaks, delete it in the same page and create a new one.
@@ -293,15 +293,15 @@ GitHub bills each job rounded up to the whole minute, so the triggers aim at one
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | `tests.yml` | Pull requests not only about docs or other workflows | Pest with TIA: only the tests affected by the PR run, against the graph recorded by `tia-baseline.yml`. |
-| `tia-baseline.yml` | Push to `main` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
-| `container-scan.yml` | Pull requests and pushes to `main` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `main`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
+| `tia-baseline.yml` | Push to `staging` (same ignored paths as `tests.yml`), weekly, manual | Full suite, records the TIA graph. Never cancelled: merges that land while it runs wait as one single queued run, for the newest commit. |
+| `container-scan.yml` | Pull requests and pushes to `staging` that touch `docker/` or lock files, weekly, manual | Builds the image with the Docker Hub layer cache of `_image.yml` (written from `staging`, only read by PRs; none without the `DOCKERHUB_*` secrets) and scans it with Trivy and Grype. |
 | `pr-checks.yml` | Every pull request | One job, so GitHub bills one minute instead of one per check: gitleaks, `composer audit` / `npm audit` (only when a manifest or lock file changes, warn only), Pint with a `style:` commit (only when PHP files change), the changelog check, the PRs-to-production rule and the compose policy. Every step runs even if an earlier one failed. Always on GitHub-hosted runners. |
 | `secret-scan.yml`, `dependency-audit.yml` | Pushes to the default branch and weekly | The full-history gitleaks scan and the audits, which also catch advisories published without any code change. |
 | `style-audit.yml`, `mutation.yml` | Weekly, manual | Full-repo Pint, mutation score. |
 
-Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `main`, and for the few minutes in which the baseline of a lock file change merged into `main` is still running. Otherwise Pest prints `affected` or `replayed`.
+Pest TIA on a pull request downloads the latest successful `tia-baseline.yml` run and discards it when `composer.lock`, `package-lock.json`, `phpunit.xml` or the Vite config differ from the PR: Pest then prints `fresh graph (… changed)` and runs the full suite. This is expected when the PR changes a lock file, when the PR targets a branch whose lock files differ from `staging`, and for the few minutes in which the baseline of a lock file change merged into `staging` is still running. Otherwise Pest prints `affected` or `replayed`.
 
-Caches: only `tia-baseline.yml` (Composer, npm, Playwright) and `container-scan.yml` on `main` (vulnerability databases, one entry a week) save Actions caches; every other run only restores them, so the 10 GB repository limit is not filled by per-PR copies. Check the usage with `gh api repos/{owner}/{repo}/actions/cache/usage`.
+Caches: only `tia-baseline.yml` (Composer, npm, Playwright) and `container-scan.yml` on `staging` (vulnerability databases, one entry a week) save Actions caches; every other run only restores them, so the 10 GB repository limit is not filled by per-PR copies. Check the usage with `gh api repos/{owner}/{repo}/actions/cache/usage`.
 
 ## First start
 

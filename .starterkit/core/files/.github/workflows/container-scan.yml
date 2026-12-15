@@ -6,10 +6,10 @@ name: Container image scan
 # Each image content is built and scanned once per release:
 # - Only the default branch is scanned on push: the production branch is fast-forwarded to a commit already scanned.
 # - With the deploy workflows, the build uses the Docker Hub registry cache that _image.yml keeps for the deploy
-#   build ($IMAGE:buildcache). Pushes to main and the schedule also write it, so the deploy build of the
+#   build ($IMAGE:buildcache). Pushes to __KIT_DEFAULT_BRANCH__ and the schedule also write it, so the deploy build of the
 #   release reuses the layers built here. Pull requests only read it. Without the DOCKERHUB_* secrets
 #   (no deploy module, or a PR from a fork) the build simply runs without a layer cache.
-# - The vulnerability databases are saved to the Actions cache once a week, only from main (push or schedule),
+# - The vulnerability databases are saved to the Actions cache once a week, only from __KIT_DEFAULT_BRANCH__ (push or schedule),
 #   and restored everywhere else: pull requests never save a copy of their own.
 
 on:
@@ -22,7 +22,7 @@ on:
       - ".github/workflows/container-scan.yml"
       # @kit:container-scan-pr-paths
   push:
-    branches: [main]
+    branches: [__KIT_DEFAULT_BRANCH__]
     paths:
       - "docker/**"
       - "composer.lock"
@@ -47,8 +47,8 @@ jobs:
     timeout-minutes: 20
 
     env:
-      # Only main (push, schedule) writes the registry layer cache and the vulnerability database caches
-      IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+      # Only __KIT_DEFAULT_BRANCH__ (push, schedule) writes the registry layer cache and the vulnerability database caches
+      IS_DEFAULT_BRANCH: ${{ github.ref == 'refs/heads/__KIT_DEFAULT_BRANCH__' }}
       TRIVY_DB_DIR: ${{ github.workspace }}/.cache/trivy/db
       GRYPE_DB_DIR: ~/.cache/grype/db
 
@@ -69,14 +69,14 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Read-write token on main (it writes the layer cache), read-only pull token on pull requests.
+      # Read-write token on __KIT_DEFAULT_BRANCH__ (it writes the layer cache), read-only pull token on pull requests.
       - name: Log in to Docker Hub
         id: login
         continue-on-error: true
         uses: docker/login-action@371161bbe7024a29a25c5e19bfcbc0804fe9ad2c # v4.5.2
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ github.ref == 'refs/heads/main' && secrets.DOCKERHUB_TOKEN || secrets.DOCKERHUB_PULL_TOKEN }}
+          password: ${{ github.ref == 'refs/heads/__KIT_DEFAULT_BRANCH__' && secrets.DOCKERHUB_TOKEN || secrets.DOCKERHUB_PULL_TOKEN }}
 
       - name: Registry cache
         id: cache
@@ -87,7 +87,7 @@ jobs:
           [[ -n "$NAMESPACE" ]] || exit 0
           ref="docker.io/$NAMESPACE/__KIT_APP_SLUG__:buildcache"
           echo "from=type=registry,ref=$ref" >> "$GITHUB_OUTPUT"
-          if [[ "$IS_MAIN" == true ]]; then
+          if [[ "$IS_DEFAULT_BRANCH" == true ]]; then
             echo "to=type=registry,ref=$ref,mode=max" >> "$GITHUB_OUTPUT"
           fi
 
@@ -147,7 +147,7 @@ jobs:
       # Only the databases, never Trivy's per-image layer cache. A cache entry is never overwritten:
       # one entry per week, and the entry no run restores any more is evicted after 7 days.
       - name: Save vulnerability databases
-        if: ${{ !cancelled() && env.IS_MAIN == 'true' && steps.db_cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && env.IS_DEFAULT_BRANCH == 'true' && steps.db_cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
