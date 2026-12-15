@@ -120,6 +120,7 @@ test('the multilingual module publishes the translation audit files from the pac
 
     expect($manifest->artisan[0])->toContain('laravel-translation-audit-config', 'laravel-translation-audit-github-workflow')
         ->and(base_path('.starterkit/multilingual/files/config/translation-audit.php'))->not->toBeFile()
+        ->and($manifest->config['config/translation-audit.php']['set'])->toBe(['ignore_locales' => "['en' => 'missing']"])
         ->and(base_path('.starterkit/multilingual/files/.github'))->not->toBeDirectory();
 });
 
